@@ -1,20 +1,17 @@
-﻿using System.ComponentModel.DataAnnotations;
-using System.ComponentModel.DataAnnotations.Schema;
+﻿using System;
+using System.Collections.Generic;
 
-namespace SportManagement.Models
+namespace SportManagement.Models;
+
+public partial class FavoriteSportCenter
 {
-    public class FavoriteSportCenter
-    {
-        [Key]
-        public Guid Id { get; set; } = Guid.NewGuid();
-        [Required]
-        public Guid UserId { get; set; }
-        [ForeignKey(nameof(UserId))]
-        public virtual Users? User { get; set; }
-        [Required]
-        public Guid SportCenterId { get; set; }
-        [ForeignKey(nameof(SportCenterId))]
-        public virtual SportCenters? SportCenter { get; set; }
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
-    }
+    public Guid Id { get; set; }
+
+    public Guid UserId { get; set; }
+
+    public Guid SportCenterId { get; set; }
+
+    public DateTime? CreatedAt { get; set; }
+
+    public virtual SportCenter SportCenter { get; set; } = null!;
 }
