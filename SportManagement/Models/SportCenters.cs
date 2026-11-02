@@ -29,6 +29,6 @@ namespace SportManagement.Models
         public virtual ICollection<SportCenterImages> Images { get; set; } = new List<SportCenterImages>();
         public virtual ICollection<Fields> Fields { get; set; } = new List<Fields>();
         public virtual ICollection<Reviews> Reviews { get; set; } = new List<Reviews>();
-        public virtual ICollection<FavoriteSportCenter> Favorites { get; set; } = new List<FavoriteSportCenter>();
+        public virtual ICollection<FavoriteSportCenters> Favorites { get; set; } = new List<FavoriteSportCenters>();
     }
 }
