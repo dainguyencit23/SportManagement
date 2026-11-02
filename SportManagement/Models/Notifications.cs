@@ -1,0 +1,30 @@
+﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+
+namespace SportManagement.Models
+{
+    public enum NotificationStatus
+    {
+        Pending = 1,
+        Sent = 2,
+        Failed = 3
+    }
+    public class Notifications
+    {
+        [Key]
+        public Guid Id { get; set; } = Guid.NewGuid();
+        [Required(ErrorMessage = "Title is required")]
+        public string Title { get; set; }
+        public string? Description { get; set; }
+        [Required]
+        public Guid UserId { get; set; }
+        [ForeignKey(nameof(UserId))]
+        public virtual Users? User { get; set; }
+        public Guid? BookingId { get; set; }
+        [ForeignKey(nameof(BookingId))]
+        public virtual Bookings? Booking { get; set; }
+        public bool IsRead { get; set; } = false;
+        public NotificationStatus Status { get; set; } = NotificationStatus.Pending;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+    }
+}
