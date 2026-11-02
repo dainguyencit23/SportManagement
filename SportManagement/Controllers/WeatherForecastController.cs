@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using SportManagement.Data;
 
 namespace SportManagement.Controllers
 {
@@ -6,28 +7,35 @@ namespace SportManagement.Controllers
     [Route("[controller]")]
     public class WeatherForecastController : ControllerBase
     {
-        private static readonly string[] Summaries = new[]
-        {
-            "Freezing", "Bracing", "Chilly", "Cool", "Mild", "Warm", "Balmy", "Hot", "Sweltering", "Scorching"
-        };
+        private readonly AppDbContext _context;
 
-        private readonly ILogger<WeatherForecastController> _logger;
-
-        public WeatherForecastController(ILogger<WeatherForecastController> logger)
+        // Tiêm AppDbContext vào Controller thông qua Dependency Injection
+        public WeatherForecastController(AppDbContext context)
         {
-            _logger = logger;
+            _context = context;
         }
 
-        [HttpGet(Name = "GetWeatherForecast")]
-        public IEnumerable<WeatherForecast> Get()
+        [HttpGet("check-connection")]
+        public IActionResult CheckConnection()
         {
-            return Enumerable.Range(1, 5).Select(index => new WeatherForecast
+            try
             {
-                Date = DateOnly.FromDateTime(DateTime.Now.AddDays(index)),
-                TemperatureC = Random.Shared.Next(-20, 55),
-                Summary = Summaries[Random.Shared.Next(Summaries.Length)]
-            })
-            .ToArray();
+                // Thử kiểm tra xem có kết nối và kết nối được tới database hay không
+                var canConnect = _context.Database.CanConnect();
+
+                if (canConnect)
+                {
+                    return Ok(new { message = "Kết nối SQL Server thành công qua AppDbContext!" });
+                }
+                else
+                {
+                    return BadRequest(new { message = "Không thể kết nối đến SQL Server." });
+                }
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Lỗi kết nối: " + ex.Message });
+            }
         }
     }
 }

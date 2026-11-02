@@ -1,0 +1,34 @@
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace SportManagement.Models
+{
+    public enum UserStatus
+    {
+        Active = 1,
+        Inactive = 2,
+        Suspended = 3,
+        Deleted = 4
+    }
+
+    public class Users
+    {
+        [Key]
+        public Guid Id { get; set; } = Guid.NewGuid();
+        public string? Name { get; set; }
+        [EmailAddress]
+        [Required(ErrorMessage = "Email is required")]
+        public string Email { get; set; }
+        [Required(ErrorMessage = "Phone number is required")]
+        public string PhoneNumber { get; set; }
+        public string? PasswordHash { get; set; }
+        public string? AvatarUrl { get; set; }
+        public UserStatus Status { get; set; } = UserStatus.Active;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? UpdatedAt { get; set; }
+        public virtual ICollection<UserRoles> UserRoles { get; set; } = new List<UserRoles>();
+        public virtual ICollection<SportCenters> SportCenters { get; set; } = new List<SportCenters>();
+        public virtual ICollection<Bookings> Bookings { get; set; } = new List<Bookings>();
+        public virtual ICollection<Reviews> Reviews { get; set; } = new List<Reviews>();
+        public virtual ICollection<FavoriteSportCenter> FavoriteSportCenters { get; set; } = new List<FavoriteSportCenter>();
+    }
+}
