@@ -1,0 +1,26 @@
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace SportManagement.Models
+{
+    public enum ServiceStatus
+    {
+        Active = 1,
+        Inactive = 2,
+        OutOfStock = 3
+    }
+
+    public class Services
+    {
+        [Key]
+        public Guid Id { get; set; } = Guid.NewGuid();
+        [Required(ErrorMessage = "Service name is required")]
+        public string ServiceName { get; set; }
+        [Required(ErrorMessage = "Price is required")]
+        public double Price { get; set; }
+        public string? Type { get; set; }
+        public string? Description { get; set; }
+        public ServiceStatus Status { get; set; } = ServiceStatus.Active;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public virtual ICollection<BookingServices> BookingServices { get; set; } = new List<BookingServices>();
+    }
+}
