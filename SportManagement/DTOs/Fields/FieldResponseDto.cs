@@ -1,0 +1,13 @@
+﻿namespace SportManagement.DTOs.Fields
+{
+    public class FieldResponseDto
+    {
+        public int Id { get; set; }
+        public int SportCenterId { get; set; }
+        public string FieldName { get; set; }
+        public string FieldType { get; set; }
+        public double PricePerSlot { get; set; }
+        public string Status { get; set; }
+        public DateTime CreatedAt { get; set; }
+    }
+}
