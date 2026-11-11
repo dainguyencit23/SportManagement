@@ -30,5 +30,6 @@ namespace SportManagement.Models
         public virtual ICollection<Bookings> Bookings { get; set; } = new List<Bookings>();
         public virtual ICollection<Reviews> Reviews { get; set; } = new List<Reviews>();
         public virtual ICollection<FavoriteSportCenters> FavoriteSportCenters { get; set; } = new List<FavoriteSportCenters>();
+        public virtual ICollection<Notifications> Notifications { get; set; } = new List<Notifications>();
     }
 }

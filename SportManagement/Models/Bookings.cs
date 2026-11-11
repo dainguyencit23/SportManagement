@@ -24,7 +24,7 @@ namespace SportManagement.Models
         public Guid FieldId { get; set; }
         [ForeignKey(nameof(FieldId))]
         public virtual Fields? Field { get; set; }
-        public DateOnly? BookingDate { get; set; }
+        public DateTime? BookingDate { get; set; }
         public double TotalPrice { get; set; }
         public BookingStatus Status { get; set; } = BookingStatus.Pending;
         public string? CheckInCode { get; set; }
@@ -36,5 +36,6 @@ namespace SportManagement.Models
         public virtual ICollection<Payments> Payments { get; set; } = new List<Payments>();
         public virtual ICollection<BookingRecoveries> BookingRecoveries { get; set; } = new List<BookingRecoveries>();
         public virtual ICollection<Reviews> Reviews { get; set; } = new List<Reviews>();
+        public virtual ICollection<Notifications> Notifications { get; set; } = new List<Notifications>();
     }
 }

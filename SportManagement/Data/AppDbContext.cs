@@ -16,46 +16,46 @@ public partial class AppDbContext : DbContext
     {
     }
 
-    public virtual DbSet<Booking> Bookings { get; set; }
+    public virtual DbSet<Bookings> Bookings { get; set; }
 
-    public virtual DbSet<BookingRecovery> BookingRecoveries { get; set; }
+    public virtual DbSet<BookingRecoveries> BookingRecoveries { get; set; }
 
-    public virtual DbSet<BookingService> BookingServices { get; set; }
+    public virtual DbSet<BookingServices> BookingServices { get; set; }
 
-    public virtual DbSet<BookingSlot> BookingSlots { get; set; }
+    public virtual DbSet<BookingSlots> BookingSlots { get; set; }
 
-    public virtual DbSet<FavoriteSportCenter> FavoriteSportCenters { get; set; }
+    public virtual DbSet<FavoriteSportCenters> FavoriteSportCenters { get; set; }
 
-    public virtual DbSet<Field> Fields { get; set; }
+    public virtual DbSet<Fields> Fields { get; set; }
 
-    public virtual DbSet<Notification> Notifications { get; set; }
+    public virtual DbSet<Notifications> Notifications { get; set; }
 
-    public virtual DbSet<Payment> Payments { get; set; }
+    public virtual DbSet<Payments> Payments { get; set; }
 
-    public virtual DbSet<RecoveryOption> RecoveryOptions { get; set; }
+    public virtual DbSet<RecoveryOptions> RecoveryOptions { get; set; }
 
-    public virtual DbSet<Review> Reviews { get; set; }
+    public virtual DbSet<Reviews> Reviews { get; set; }
 
-    public virtual DbSet<Role> Roles { get; set; }
+    public virtual DbSet<Roles> Roles { get; set; }
 
-    public virtual DbSet<Service> Services { get; set; }
+    public virtual DbSet<Services> Services { get; set; }
 
-    public virtual DbSet<SportCenter> SportCenters { get; set; }
+    public virtual DbSet<SportCenters> SportCenters { get; set; }
 
-    public virtual DbSet<SportCenterImage> SportCenterImages { get; set; }
+    public virtual DbSet<SportCenterImages> SportCenterImages { get; set; }
 
-    public virtual DbSet<TimeSlot> TimeSlots { get; set; }
+    public virtual DbSet<TimeSlots> TimeSlots { get; set; }
 
-    public virtual DbSet<User> Users { get; set; }
+    public virtual DbSet<Users> Users { get; set; }
 
-    public virtual DbSet<UserRole> UserRoles { get; set; }
+    public virtual DbSet<UserRoles> UserRoles { get; set; }
 
     protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
         => optionsBuilder.UseSqlServer("Server=localhost;Database=SportCenterManagement;Trusted_Connection=True;TrustServerCertificate=True;");
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
-        modelBuilder.Entity<Booking>(entity =>
+        modelBuilder.Entity<Bookings>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.BookingDate).HasColumnType("datetime");
@@ -75,7 +75,7 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_Bookings_Users");
         });
 
-        modelBuilder.Entity<BookingRecovery>(entity =>
+        modelBuilder.Entity<BookingRecoveries>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
@@ -88,7 +88,7 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_BookingRecoveries_Bookings");
         });
 
-        modelBuilder.Entity<BookingService>(entity =>
+        modelBuilder.Entity<BookingServices>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.Price).HasColumnType("decimal(15, 2)");
@@ -104,35 +104,35 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_BookingServices_Services");
         });
 
-        modelBuilder.Entity<BookingSlot>(entity =>
+        modelBuilder.Entity<BookingSlots>(entity =>
         {
-            entity.HasNoKey();
+            entity.HasKey(e => new { e.BookingId, e.SlotId });
 
-            entity.HasOne(d => d.Booking).WithMany()
+            entity.HasOne(d => d.Booking).WithMany(p => p.BookingSlots)
                 .HasForeignKey(d => d.BookingId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_BookingSlots_Bookings");
 
-            entity.HasOne(d => d.Slot).WithMany()
+            entity.HasOne(d => d.Slot).WithMany(p => p.BookingSlots)
                 .HasForeignKey(d => d.SlotId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_BookingSlots_TimeSlots");
         });
 
-        modelBuilder.Entity<FavoriteSportCenter>(entity =>
+        modelBuilder.Entity<FavoriteSportCenters>(entity =>
         {
             entity.ToTable("FavoriteSportCenter");
 
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
 
-            entity.HasOne(d => d.SportCenter).WithMany(p => p.FavoriteSportCenters)
+            entity.HasOne(d => d.SportCenter).WithMany(p => p.Favorites)
                 .HasForeignKey(d => d.SportCenterId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_FavoriteSportCenter_SportCenters");
         });
 
-        modelBuilder.Entity<Field>(entity =>
+        modelBuilder.Entity<Fields>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
@@ -146,7 +146,7 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_Fields_SportCenters");
         });
 
-        modelBuilder.Entity<Notification>(entity =>
+        modelBuilder.Entity<Notifications>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.Title).HasMaxLength(50);
@@ -162,7 +162,7 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_Notifications_Users");
         });
 
-        modelBuilder.Entity<Payment>(entity =>
+        modelBuilder.Entity<Payments>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.Amount).HasColumnType("decimal(15, 2)");
@@ -175,7 +175,7 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_Payments_Bookings");
         });
 
-        modelBuilder.Entity<RecoveryOption>(entity =>
+        modelBuilder.Entity<RecoveryOptions>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.BookingDate).HasColumnType("datetime");
@@ -194,7 +194,7 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_RecoveryOptions_BookingRecoveries");
         });
 
-        modelBuilder.Entity<Review>(entity =>
+        modelBuilder.Entity<Reviews>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.Comment).HasMaxLength(255);
@@ -217,7 +217,7 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_Reviews_Users");
         });
 
-        modelBuilder.Entity<Role>(entity =>
+        modelBuilder.Entity<Roles>(entity =>
         {
             entity.HasIndex(e => e.RoleName, "IX_Roles_Name").IsUnique();
 
@@ -225,7 +225,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.RoleName).HasMaxLength(255);
         });
 
-        modelBuilder.Entity<Service>(entity =>
+        modelBuilder.Entity<Services>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
@@ -234,7 +234,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Type).HasMaxLength(50);
         });
 
-        modelBuilder.Entity<SportCenter>(entity =>
+        modelBuilder.Entity<SportCenters>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.CenterName).HasMaxLength(255);
@@ -246,22 +246,22 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_SportCenters_Users");
         });
 
-        modelBuilder.Entity<SportCenterImage>(entity =>
+        modelBuilder.Entity<SportCenterImages>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
 
-            entity.HasOne(d => d.SportCenter).WithMany(p => p.SportCenterImages)
+            entity.HasOne(d => d.SportCenter).WithMany(p => p.Images)
                 .HasForeignKey(d => d.SportCenterId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_SportCenterImages_SportCenters");
         });
 
-        modelBuilder.Entity<TimeSlot>(entity =>
+        modelBuilder.Entity<TimeSlots>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
         });
 
-        modelBuilder.Entity<User>(entity =>
+        modelBuilder.Entity<Users>(entity =>
         {
             entity.HasIndex(e => e.PhoneNumber, "IX_Users").IsUnique();
 
@@ -275,16 +275,16 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
         });
 
-        modelBuilder.Entity<UserRole>(entity =>
+        modelBuilder.Entity<UserRoles>(entity =>
         {
-            entity.HasNoKey();
+            entity.HasKey(e => new { e.UserId, e.RoleId });
 
-            entity.HasOne(d => d.Role).WithMany()
+            entity.HasOne(d => d.Role).WithMany(p => p.UserRoles)
                 .HasForeignKey(d => d.RoleId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_UserRoles_Roles");
 
-            entity.HasOne(d => d.User).WithMany()
+            entity.HasOne(d => d.User).WithMany(p => p.UserRoles)
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_UserRoles_Users");
