@@ -1,0 +1,13 @@
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace SportManagement.DTOs.SportCenters
+{
+    public class UpdateSportCenterDto
+    {
+        [Required(ErrorMessage = "Center name is required")]
+        public string CenterName { get; set; }
+        [Required(ErrorMessage = "Address is required")]
+        public string Address { get; set; }
+
+    }
+}
