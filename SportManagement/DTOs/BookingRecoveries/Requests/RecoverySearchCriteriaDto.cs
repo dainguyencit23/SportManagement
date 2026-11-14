@@ -1,11 +1,14 @@
-﻿namespace SportManagement.DTOs.BookingRecoveries.Requests
+﻿using System.ComponentModel.DataAnnotations;
+
+namespace SportManagement.DTOs.BookingRecoveries.Requests
 {
     public class RecoverySearchCriteriaDto
     {
-        public int RecoveryId { get; set; }
+        [Required(ErrorMessage = "RecoveryId is required")]
+        public Guid RecoveryId { get; set; }
         public TimeOnly? PreferredStartTime { get; set; }
         public decimal? MaxPrice { get; set; }
-        public int? PreferredSportCenterId { get; set; }
+        public Guid? PreferredSportCenterId { get; set; }
         public int MaxResults { get; set; } = 5;
     }
 }
