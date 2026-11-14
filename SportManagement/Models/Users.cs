@@ -7,7 +7,9 @@ namespace SportManagement.Models
         Active = 1,
         Inactive = 2,
         Suspended = 3,
-        Deleted = 4
+        Deleted = 4,
+        Pending = 5,
+        Rejected = 6
     }
 
     public class Users
