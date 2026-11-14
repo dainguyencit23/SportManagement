@@ -29,7 +29,7 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(u => u.Email == email && u.Status != UserStatus.Deleted);
         }
 
-        public async Task<(List<Users> Items, int TotalCount)> GetAllAsync(int pageNumber, int pageSize)
+        public async Task<(IEnumerable<Users> Items, int TotalCount)> GetAllAsync(int pageNumber, int pageSize)
         {
             var query = _context.Users
                 .Where(u => u.Status != UserStatus.Deleted)
@@ -69,7 +69,7 @@ namespace SportManagement.Repositories.Implements
         }
 
         // admin manage user
-        public async Task<(List<Users> Items, int TotalCount)> SearchAsync(string? keyword, UserStatus? status, string? roleName, int pageNumber, int pageSize)
+        public async Task<(IEnumerable<Users> Items, int TotalCount)> SearchAsync(string? keyword, UserStatus? status, string? roleName, int pageNumber, int pageSize)
         {
             var query = _context.Users
                  .Include(u => u.UserRoles)
