@@ -6,9 +6,16 @@ namespace SportManagement.Repositories.Interfaces
     {
         Task<Users?> GetByIdAsync(Guid id);
         Task<Users?> GetByEmailAsync(string email);
-        Task<IEnumerable<Users>> GetAllAsync();
+        Task<(List<Users> Items, int TotalCount)> GetAllAsync(int pageNumber, int pageSize);
         Task AddAsync(Users user);
         Task UpdateAsync(Users user);
         Task DeleteAsync(Guid id);
+
+        // admin manage user
+        Task<(List<Users> Items, int TotalCount)> SearchAsync(string? keyword, UserStatus? status, string? roleName, int pageNumber, int pageSize);
+
+        // kiểm tra khi đăng ký tài khoản
+        Task<bool> EmailExistsAsync(string email, Guid? excludeUserId);
+        Task<bool> PhoneExistsAsync(string phoneNumber, Guid? excludeUserId);
     }
 }
