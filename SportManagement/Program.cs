@@ -13,6 +13,8 @@ options.UseSqlServer(builder.Configuration.GetConnectionString("DBConnection")))
 
 // Add interface to use (có interface nào thì thêm đó)
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IHoldSlotRepository, HoldSlotRepository>();
+builder.Services.AddScoped<IRefundRepository, RefundRepository>();
 // Add services to the container.
 builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
@@ -63,6 +65,17 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 });
 builder.Services.AddAuthorization();
 var app = builder.Build();
+// Test Connecton
+using (var scope = app.Services.CreateScope())
+{
+    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+
+    bool connected = await db.Database.CanConnectAsync();
+
+    Console.WriteLine(connected
+        ? "DATABASE CONNECTED SUCCESSFULLY!"
+        : "DATABASE CONNECTION FAILED!");
+}
 // Configure the HTTP request pipeline.
 if (app.Environment.IsDevelopment())
 {

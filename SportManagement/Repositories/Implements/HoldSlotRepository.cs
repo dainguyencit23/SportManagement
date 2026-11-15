@@ -1,0 +1,82 @@
+using Microsoft.EntityFrameworkCore;
+using SportManagement.Data;
+using SportManagement.Models;
+using SportManagement.Repositories.Interfaces;
+
+namespace SportManagement.Repositories.Implements
+{
+    public class HoldSlotRepository : IHoldSlotRepository
+    {
+        private readonly AppDbContext _context;
+
+        public HoldSlotRepository(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        public async Task<HoldSlot?> GetByIdAsync(Guid id)
+        {
+            return await _context.HoldSlots
+                .Include(h => h.User)
+                .Include(h => h.Field)
+                .Include(h => h.TimeSlots)
+                    .ThenInclude(d => d.TimeSlot)
+                .FirstOrDefaultAsync(h => h.Id == id);
+        }
+
+        public async Task<IEnumerable<HoldSlot>> GetActiveByUserIdAsync(Guid userId, DateTime currentTime)
+        {
+            return await _context.HoldSlots
+                .Where(h => h.UserId == userId && h.Status == HoldSlotStatus.Active && h.ExpiresAt > currentTime)
+                .Include(h => h.Field)
+                .Include(h => h.TimeSlots)
+                    .ThenInclude(d => d.TimeSlot)
+                .OrderBy(h => h.ExpiresAt)
+                .AsNoTracking()
+                .ToListAsync();
+        }
+
+        public async Task<IEnumerable<HoldSlot>> GetActiveByFieldAndDateAsync(Guid fieldId, DateTime bookingDate, DateTime currentTime)
+        {
+            return await _context.HoldSlots
+                .Where(h => h.FieldId == fieldId && h.BookingDate == bookingDate && h.Status == HoldSlotStatus.Active && h.ExpiresAt > currentTime)
+                .Include(h => h.TimeSlots)
+                    .ThenInclude(d => d.TimeSlot)
+                .OrderBy(h => h.ExpiresAt)
+                .AsNoTracking()
+                .ToListAsync();
+        }
+
+        public async Task<IEnumerable<HoldSlot>> GetExpiredAsync(DateTime currentTime)
+        {
+            return await _context.HoldSlots
+                .Where(h => h.Status == HoldSlotStatus.Active && h.ExpiresAt <= currentTime)
+                .OrderBy(h => h.ExpiresAt)
+                .AsNoTracking()
+                .ToListAsync();
+        }
+
+        public async Task<bool> HasActiveHoldAsync(Guid fieldId, Guid timeSlotId, DateTime bookingDate, DateTime currentTime)
+        {
+            return await _context.HoldSlotDetails
+                .AnyAsync(d => d.TimeSlotId == timeSlotId
+                    && d.HoldSlot != null
+                    && d.HoldSlot.FieldId == fieldId
+                    && d.HoldSlot.BookingDate == bookingDate
+                    && d.HoldSlot.Status == HoldSlotStatus.Active
+                    && d.HoldSlot.ExpiresAt > currentTime);
+        }
+
+        public async Task AddAsync(HoldSlot holdSlot)
+        {
+            await _context.HoldSlots.AddAsync(holdSlot);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task UpdateAsync(HoldSlot holdSlot)
+        {
+            _context.HoldSlots.Update(holdSlot);
+            await _context.SaveChangesAsync();
+        }
+    }
+}
