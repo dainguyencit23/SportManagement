@@ -18,7 +18,7 @@ namespace SportManagement.Repositories.Implements
             return await _context.Users
                 .Include(u => u.UserRoles)
                 .ThenInclude(ur => ur.Role)
-                .FirstOrDefaultAsync(u => u.Id == id  && u.Status != UserStatus.Deleted);
+                .FirstOrDefaultAsync(u => u.Id == id && u.Status != UserStatus.Deleted);
         }
 
         public async Task<Users?> GetByEmailAsync(string email)
@@ -29,14 +29,22 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(u => u.Email == email && u.Status != UserStatus.Deleted);
         }
 
-        public async Task<IEnumerable<Users>> GetAllAsync()
+        public async Task<(IEnumerable<Users> Items, int TotalCount)> GetAllAsync(int pageNumber, int pageSize)
         {
-            return await _context.Users
-                .Include(u => u.UserRoles)
-                .ThenInclude(ur => ur.Role)
+            var query = _context.Users
                 .Where(u => u.Status != UserStatus.Deleted)
-                .AsNoTracking()
+                .Include(u => u.UserRoles)
+                    .ThenInclude(ur => ur.Role)
+                .AsNoTracking();
+
+            var totalCount = await query.CountAsync();
+            var items = await query
+                .OrderByDescending(u => u.CreatedAt)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
                 .ToListAsync();
+
+            return (items, totalCount);
         }
 
         public async Task AddAsync(Users user)
@@ -58,6 +66,53 @@ namespace SportManagement.Repositories.Implements
                 return;
             user.Status = UserStatus.Deleted;
             await _context.SaveChangesAsync();
+        }
+
+        // admin manage user
+        public async Task<(IEnumerable<Users> Items, int TotalCount)> SearchAsync(string? keyword, UserStatus? status, string? roleName, int pageNumber, int pageSize)
+        {
+            var query = _context.Users
+                 .Include(u => u.UserRoles)
+                 .ThenInclude(ur => ur.Role)
+                 .Where(u => u.Status != UserStatus.Deleted)
+                 .AsNoTracking();
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                var k = keyword.Trim();
+
+                query = query.Where(u =>
+                    (u.Name != null && u.Name.Contains(k)) ||
+                    (u.Email != null && u.Email.Contains(k)) ||
+                    (u.PhoneNumber != null && u.PhoneNumber.Contains(k)));
+            }
+            if (status.HasValue)
+                query = query.Where(u => u.Status == status.Value);
+            if (!string.IsNullOrWhiteSpace(roleName))
+            {
+                query = query.Where(u => u.UserRoles.Any(ur => ur.Role != null && ur.Role.RoleName == roleName));
+            }
+
+            // dùng để in list
+            var totalCount = await query.CountAsync();
+            var items = await query
+                .OrderByDescending(u => u.CreatedAt)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return (items, totalCount);
+
+
+        }
+
+        // kiểm tra khi đăng ký tài khoản
+        public async Task<bool> EmailExistsAsync(string email, Guid? excludeUserId)
+        {
+            return await _context.Users.AnyAsync(u => u.Email == email && u.Status != UserStatus.Deleted && (excludeUserId == null || u.Id != excludeUserId));
+        }
+        public async Task<bool> PhoneExistsAsync(string phoneNumber, Guid? excludeUserId)
+        {
+            return await _context.Users.AnyAsync(u => u.PhoneNumber == phoneNumber && u.Status != UserStatus.Deleted && (excludeUserId == null || u.Id != excludeUserId)); // trong trường hợp chủ phone đổi name
         }
     }
 }
