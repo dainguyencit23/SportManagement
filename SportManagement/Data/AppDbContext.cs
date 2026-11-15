@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Models;
@@ -23,6 +23,8 @@ public partial class AppDbContext : DbContext
     public virtual DbSet<BookingServices> BookingServices { get; set; }
 
     public virtual DbSet<BookingSlots> BookingSlots { get; set; }
+
+    public virtual DbSet<RecoveryOptionSlots> RecoveryOptionSlots { get; set; }
 
     public virtual DbSet<FavoriteSportCenters> FavoriteSportCenters { get; set; }
 
@@ -117,6 +119,21 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.SlotId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_BookingSlots_TimeSlots");
+        });
+
+        modelBuilder.Entity<RecoveryOptionSlots>(entity =>
+        {
+            entity.HasKey(e => new { e.RecoveryOptionId, e.SlotId });
+
+            entity.HasOne(d => d.RecoveryOption).WithMany(p => p.RecoveryOptionSlots)
+                .HasForeignKey(d => d.RecoveryOptionId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RecoveryOptionSlots_RecoveryOptions");
+
+            entity.HasOne(d => d.Slot).WithMany(p => p.RecoveryOptionSlots)
+                .HasForeignKey(d => d.SlotId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_RecoveryOptionSlots_TimeSlots");
         });
 
         modelBuilder.Entity<FavoriteSportCenters>(entity =>

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace SportManagement.Models
 {
@@ -9,5 +9,6 @@ namespace SportManagement.Models
         public TimeOnly? StartTime { get; set; }
         public TimeOnly? EndTime { get; set; }
         public virtual ICollection<BookingSlots> BookingSlots { get; set; } = new List<BookingSlots>();
+        public virtual ICollection<RecoveryOptionSlots> RecoveryOptionSlots { get; set; } = new List<RecoveryOptionSlots>();
     }
 }

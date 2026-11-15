@@ -1,4 +1,4 @@
-﻿namespace SportManagement.DTOs.BookingRecoveries.Response
+﻿namespace SportManagement.DTOs.BookingRecoveries.Responses
 {
     public class RecoveryResultDto
     {

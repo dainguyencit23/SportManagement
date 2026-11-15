@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 
 namespace SportManagement.Models
@@ -30,5 +30,6 @@ namespace SportManagement.Models
         public int Score { get; set; }
         public RecoveryOptionStatus Status { get; set; } = RecoveryOptionStatus.Available;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public virtual ICollection<RecoveryOptionSlots> RecoveryOptionSlots { get; set; } = new List<RecoveryOptionSlots>();
     }
 }
