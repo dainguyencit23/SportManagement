@@ -1,0 +1,15 @@
+using SportManagement.Models;
+
+namespace SportManagement.Repositories.Interfaces
+{
+    public interface IHoldSlotRepository
+    {
+        Task<HoldSlot?> GetByIdAsync(Guid id);
+        Task<IEnumerable<HoldSlot>> GetActiveByUserIdAsync(Guid userId, DateTime currentTime);
+        Task<IEnumerable<HoldSlot>> GetActiveByFieldAndDateAsync(Guid fieldId, DateTime bookingDate, DateTime currentTime);
+        Task<bool> HasActiveHoldAsync(Guid fieldId, Guid timeSlotId, DateTime bookingDate, DateTime currentTime);
+        Task<IEnumerable<HoldSlot>> GetExpiredAsync(DateTime currentTime);
+        Task AddAsync(HoldSlot holdSlot);
+        Task UpdateAsync(HoldSlot holdSlot);
+    }
+}

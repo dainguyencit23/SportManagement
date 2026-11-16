@@ -19,9 +19,8 @@ namespace SportManagement.Models
         public string? Name { get; set; }
         [EmailAddress]
         [Required(ErrorMessage = "Email is required")]
-        public string Email { get; set; }
-        [Required(ErrorMessage = "Phone number is required")]
-        public string PhoneNumber { get; set; }
+        public string Email { get; set; } = string.Empty;
+        public string? PhoneNumber { get; set; }
         public string? PasswordHash { get; set; }
         public string? AvatarUrl { get; set; }
         public UserStatus Status { get; set; } = UserStatus.Active;
@@ -33,5 +32,6 @@ namespace SportManagement.Models
         public virtual ICollection<Reviews> Reviews { get; set; } = new List<Reviews>();
         public virtual ICollection<FavoriteSportCenters> FavoriteSportCenters { get; set; } = new List<FavoriteSportCenters>();
         public virtual ICollection<Notifications> Notifications { get; set; } = new List<Notifications>();
+        public virtual ICollection<HoldSlot> HoldSlots { get; set; } = new List<HoldSlot>();
     }
 }
