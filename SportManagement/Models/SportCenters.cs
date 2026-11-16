@@ -20,9 +20,9 @@ namespace SportManagement.Models
         [ForeignKey(nameof(OwnerId))]
         public virtual Users? Owner { get; set; }
         [Required(ErrorMessage = "Center name is required")]
-        public string CenterName { get; set; }
+        public string CenterName { get; set; } = string.Empty;
         [Required(ErrorMessage = "Address is required")]
-        public string Address { get; set; }
+        public string Address { get; set; } = string.Empty;
         public string? Description { get; set; }
         public SportCenterStatus Status { get; set; } = SportCenterStatus.Active;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

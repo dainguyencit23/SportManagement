@@ -14,9 +14,9 @@ namespace SportManagement.Models
         [Key]
         public Guid Id { get; set; } = Guid.NewGuid();
         [Required(ErrorMessage = "Service name is required")]
-        public string ServiceName { get; set; }
+        public string ServiceName { get; set; } = string.Empty;
         [Required(ErrorMessage = "Price is required")]
-        public double Price { get; set; }
+        public double Price { get; set; } = 0.0;
         public string? Type { get; set; }
         public string? Description { get; set; }
         public ServiceStatus Status { get; set; } = ServiceStatus.Active;
