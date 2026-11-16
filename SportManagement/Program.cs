@@ -13,6 +13,9 @@ options.UseSqlServer(builder.Configuration.GetConnectionString("DBConnection")))
 
 // Add interface to use (có interface nào thì thêm đó)
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
+builder.Services.AddScoped<IReviewRepository,ReviewRepository>();
+builder.Services.AddScoped<IFavoriteRepository,FavoriteRepository>();
 // Add services to the container.
 builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
