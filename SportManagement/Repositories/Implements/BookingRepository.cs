@@ -1,0 +1,132 @@
+using Microsoft.EntityFrameworkCore;
+using SportManagement.Data;
+using SportManagement.Models;
+using SportManagement.Repositories.Interfaces;
+
+namespace SportManagement.Repositories.Implements
+{
+    public class BookingRepository : IBookingRepository
+    {
+        private readonly AppDbContext _context;
+
+        public BookingRepository(AppDbContext context)
+        {
+            _context = context;
+        }
+
+        public async Task<Bookings?> GetByIdAsync(Guid id)
+        {
+            return await _context.Bookings
+                .Include(b => b.Field)
+                .Include(b => b.BookingSlots)
+                    .ThenInclude(bs => bs.Slot)
+                .Include(b => b.BookingServices)
+                    .ThenInclude(bs => bs.Service)
+                .Include(b => b.Payments)
+                .FirstOrDefaultAsync(b => b.Id == id);
+        }
+
+        public async Task<(IEnumerable<Bookings> Items, int TotalCount)> GetByUserIdAsync(Guid userId, int pageNumber, int pageSize)
+        {
+            ValidatePagination(pageNumber, pageSize);
+
+            var query = _context.Bookings
+                .Where(b => b.UserId == userId)
+                .Include(b => b.Field)
+                .Include(b => b.BookingSlots)
+                    .ThenInclude(bs => bs.Slot)
+                .Include(b => b.BookingServices)
+                    .ThenInclude(bs => bs.Service)
+                .Include(b => b.Payments)
+                .AsNoTracking();
+
+            var totalCount = await query.CountAsync();
+            var items = await query
+                .OrderByDescending(b => b.CreatedAt)
+                .ThenBy(b => b.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return (items, totalCount);
+        }
+
+        public async Task<IEnumerable<Bookings>> GetByFieldAndDateAsync(Guid fieldId, DateTime bookingDate, IEnumerable<BookingStatus> statuses)
+        {
+            var statusValues = statuses.ToList();
+
+            return await _context.Bookings
+                .Where(b => b.FieldId == fieldId && b.BookingDate == bookingDate && statusValues.Contains(b.Status))
+                .Include(b => b.BookingSlots)
+                    .ThenInclude(bs => bs.Slot)
+                .Include(b => b.BookingServices)
+                    .ThenInclude(bs => bs.Service)
+                .AsNoTracking()
+                .ToListAsync();
+        }
+
+        public async Task<IEnumerable<Bookings>> GetUpcomingConfirmedByFieldAsync(Guid fieldId, DateTime fromDate)
+        {
+            return await _context.Bookings
+                .Where(b => b.FieldId == fieldId && b.BookingDate >= fromDate && b.Status == BookingStatus.Confirmed)
+                .OrderBy(b => b.BookingDate)
+                .AsNoTracking()
+                .ToListAsync();
+        }
+
+        public async Task<(IEnumerable<Bookings> Items, int TotalCount)> GetAllAsync(int pageNumber, int pageSize)
+        {
+            ValidatePagination(pageNumber, pageSize);
+
+            var query = _context.Bookings
+                .Include(b => b.Field)
+                .Include(b => b.BookingSlots)
+                    .ThenInclude(bs => bs.Slot)
+                .Include(b => b.BookingServices)
+                    .ThenInclude(bs => bs.Service)
+                .Include(b => b.Payments)
+                .AsNoTracking();
+
+            var totalCount = await query.CountAsync();
+            var items = await query
+                .OrderByDescending(b => b.CreatedAt)
+                .ThenBy(b => b.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return (items, totalCount);
+        }
+
+        public async Task AddAsync(Bookings booking)
+        {
+            await _context.Bookings.AddAsync(booking);
+            await _context.SaveChangesAsync();
+        }
+
+        private static void ValidatePagination(int pageNumber, int pageSize)
+        {
+            if (pageNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+
+            if (pageSize < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be greater than 0.");
+        }
+
+        public async Task UpdateAsync(Bookings booking)
+        {
+            _context.Bookings.Update(booking);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task DeleteAsync(Guid id)
+        {
+            var booking = await _context.Bookings.FirstOrDefaultAsync(b => b.Id == id);
+            if (booking == null)
+                return;
+
+            _context.Bookings.Remove(booking);
+            await _context.SaveChangesAsync();
+        }
+    }
+}

@@ -11,7 +11,8 @@ namespace SportManagement.Models
         Failed = 4,
         Cancelled = 5,
         RefundPending = 6,
-        Refunded = 7
+        Refunded = 7,
+        RefundFailed = 8
     }
 
     public enum PaymentMethod
@@ -28,6 +29,7 @@ namespace SportManagement.Models
         public Guid BookingId { get; set; }
         [ForeignKey(nameof(BookingId))]
         public virtual Bookings? Booking { get; set; }
+        public virtual ICollection<Refund> Refunds { get; set; } = new List<Refund>();
         public double Amount { get; set; }
         public PaymentMethod? PaymentMethod { get; set; }
         public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
