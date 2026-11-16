@@ -164,7 +164,8 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(sc =>
                     sc.Id == id &&
                     sc.OwnerId == ownerId &&
-                    sc.Status != SportCenterStatus.Inactive);
+                    sc.Status != SportCenterStatus.Inactive &&
+                    sc.Status != SportCenterStatus.Suspended);
 
             if (center == null)
                 return false;
