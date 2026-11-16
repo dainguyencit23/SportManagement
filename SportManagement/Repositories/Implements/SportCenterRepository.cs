@@ -40,8 +40,10 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(sc => sc.Id == id && sc.Status == SportCenterStatus.Active);
         }
 
-        public async Task<(List<SportCenterListItem> Items, int TotalCount)> SearchActiveAsync(string? keyword, int pageNumber, int pageSize)
+        public async Task<(IEnumerable<SportCenterListItem> Items, int TotalCount)> SearchActiveAsync(string? keyword, int pageNumber, int pageSize)
         {
+            ValidatePagination(ref pageNumber, ref pageSize);
+
             var query = _context.SportCenters
                 .AsNoTracking()
                 .Where(sc => sc.Status == SportCenterStatus.Active);
@@ -107,8 +109,10 @@ namespace SportManagement.Repositories.Implements
 
             return await ToListItems(query).ToListAsync();
         }
-        public async Task<(List<SportCenters> Items, int TotalCount)> SearchForAdminAsync(string? keyword, SportCenterStatus? status, int pageNumber, int pageSize)
+        public async Task<(IEnumerable<SportCenters> Items, int TotalCount)> SearchForAdminAsync(string? keyword, SportCenterStatus? status, int pageNumber, int pageSize)
         {
+            ValidatePagination(ref pageNumber, ref pageSize);
+
             IQueryable<SportCenters> query = _context.SportCenters
                  .Include(sc => sc.Owner)
                  .AsNoTracking()
@@ -249,6 +253,14 @@ namespace SportManagement.Repositories.Implements
                 return;
             _context.SportCenterImages.Remove(image);
             await _context.SaveChangesAsync();
+        }
+        private static void ValidatePagination(ref int pageNumber, ref int pageSize)
+        {
+            if (pageNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+
+            if (pageSize < 1 || pageSize > 100)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100.");
         }
     }
 }

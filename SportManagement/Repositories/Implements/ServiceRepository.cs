@@ -1,3 +1,4 @@
+
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.Models;
@@ -16,22 +17,20 @@ namespace SportManagement.Repositories.Implements
 
         public async Task<Services?> GetByIdAsync(Guid id)
         {
-            return await _context.Services.FirstOrDefaultAsync(s => s.Id == id);
+            return await _context.Services
+                .FirstOrDefaultAsync(s => s.Id == id);
         }
 
         public async Task<(IEnumerable<Services> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize)
         {
-            if (pageNumber < 1)
-                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
-
-            if (pageSize < 1)
-                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be greater than 0.");
+            ValidatePagination(ref pageNumber, ref pageSize);
 
             var query = _context.Services
                 .Where(s => s.Status == ServiceStatus.Active)
                 .AsNoTracking();
 
             var totalCount = await query.CountAsync();
+
             var items = await query
                 .OrderBy(s => s.ServiceName)
                 .ThenBy(s => s.Id)
@@ -40,6 +39,37 @@ namespace SportManagement.Repositories.Implements
                 .ToListAsync();
 
             return (items, totalCount);
+        }
+
+        public async Task<IEnumerable<Services>> GetListAsync(ServiceStatus? status = null, string? keyword = null)
+        {
+            var query = _context.Services.AsNoTracking();
+
+            if (status.HasValue)
+                query = query.Where(s => s.Status == status.Value);
+
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                query = query.Where(s => s.ServiceName.Contains(keyword.Trim()));
+            }
+
+            return await query
+                .OrderBy(s => s.ServiceName)
+                .ThenBy(s => s.Id)
+                .ToListAsync();
+        }
+
+        public async Task<bool> NameExistsAsync(
+            string serviceName,
+            Guid? excludeServiceId = null)
+        {
+            return await _context.Services.AnyAsync(s => s.ServiceName == serviceName && (!excludeServiceId.HasValue || s.Id != excludeServiceId.Value));
+        }
+
+        public async Task<bool> IsUsedByBookingAsync(Guid serviceId)
+        {
+            return await _context.BookingServices
+                .AnyAsync(bs => bs.ServiceId == serviceId);
         }
 
         public async Task AddAsync(Services service)
@@ -52,6 +82,27 @@ namespace SportManagement.Repositories.Implements
         {
             _context.Services.Update(service);
             await _context.SaveChangesAsync();
+        }
+
+        public async Task DeleteAsync(Guid id)
+        {
+            var service = await _context.Services
+                .FirstOrDefaultAsync(s => s.Id == id);
+
+            if (service == null)
+                return;
+
+            _context.Services.Remove(service);
+            await _context.SaveChangesAsync();
+        }
+
+        private static void ValidatePagination(ref int pageNumber, ref int pageSize)
+        {
+            if (pageNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+
+            if (pageSize < 1 || pageSize > 100)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100.");
         }
     }
 }

@@ -7,7 +7,7 @@ namespace SportManagement.Repositories.Interfaces
         // Player
         Task<SportCenters?> GetByIdAsync(Guid id);
         Task<SportCenters?> GetActiveDetailAsync(Guid id);
-        Task<(List<SportCenterListItem> Items, int TotalCount)> SearchActiveAsync(string? keyword, int pageNumber, int pageSize);
+        Task<(IEnumerable<SportCenterListItem> Items, int TotalCount)> SearchActiveAsync(string? keyword, int pageNumber, int pageSize);
 
         // Owner
         Task<IEnumerable<SportCenterListItem>> GetByOwnerAsync(Guid ownerId);
@@ -19,7 +19,7 @@ namespace SportManagement.Repositories.Interfaces
         // Admin
         Task<IEnumerable<SportCenterListItem>> GetByAdminAsync();
         Task<IEnumerable<SportCenterListItem>> GetTrashByAdminAsync();
-        Task<(List<SportCenters> Items, int TotalCount)> SearchForAdminAsync(string? keyword, SportCenterStatus? status, int pageNumber, int pageSize);
+        Task<(IEnumerable<SportCenters> Items, int TotalCount)> SearchForAdminAsync(string? keyword, SportCenterStatus? status, int pageNumber, int pageSize);
         Task<SportCenters?> GetByIdForAdminAsync(Guid id);
         Task<bool> UnsuspendAsync(Guid id);
 

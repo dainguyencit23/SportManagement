@@ -37,8 +37,10 @@ namespace SportManagement.Repositories.Implements
             return await _context.Reviews.AnyAsync(r => r.BookingId == bookingId);
         }
 
-        public async Task<(List<Reviews> Items, int TotalCount)>GetBySportCenterAsync(Guid sportCenterId, int pageNumber, int pageSize)
+        public async Task<(List<Reviews> Items, int TotalCount)> GetBySportCenterAsync(Guid sportCenterId, int pageNumber, int pageSize)
         {
+            ValidatePagination(ref pageNumber, ref pageSize);
+
             var query = _context.Reviews
                 .Include(r => r.User)
                 .AsNoTracking()
@@ -55,8 +57,10 @@ namespace SportManagement.Repositories.Implements
             return (items, totalCount);
         }
 
-        public async Task<(IEnumerable<Reviews> Items, int TotalCount)> GetByOwnerAsync(Guid ownerId,int pageNumber, int pageSize)
+        public async Task<(IEnumerable<Reviews> Items, int TotalCount)> GetByOwnerAsync(Guid ownerId, int pageNumber, int pageSize)
         {
+            ValidatePagination(ref pageNumber, ref pageSize);
+
             var query = _context.Reviews
                 .Include(r => r.User)
                 .Include(r => r.SportCenter)
@@ -76,6 +80,8 @@ namespace SportManagement.Repositories.Implements
 
         public async Task<(List<Reviews> Items, int TotalCount)> GetAllForAdminAsync(int pageNumber, int pageSize)
         {
+            ValidatePagination(ref pageNumber, ref pageSize);
+
             var query = _context.Reviews
                 .Include(r => r.User)
                 .Include(r => r.SportCenter)
@@ -130,6 +136,14 @@ namespace SportManagement.Repositories.Implements
                 return;
             _context.Reviews.Remove(review);
             await _context.SaveChangesAsync();
+        }
+        private static void ValidatePagination(ref int pageNumber, ref int pageSize)
+        {
+            if (pageNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+
+            if (pageSize < 1 || pageSize > 100)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100.");
         }
     }
 }

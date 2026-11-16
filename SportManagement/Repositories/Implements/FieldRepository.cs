@@ -1,3 +1,4 @@
+
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.Models;
@@ -21,15 +22,37 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(f => f.Id == id);
         }
 
+        public async Task<Fields?> GetByIdAndOwnerAsync(Guid id, Guid ownerId)
+        {
+            return await _context.Fields
+                .Include(f => f.SportCenter)
+                .FirstOrDefaultAsync(f =>
+                    f.Id == id &&
+                    f.SportCenter.OwnerId == ownerId);
+        }
+
+        public async Task<IEnumerable<Fields>> GetByCenterAsync(Guid sportCenterId)
+        {
+            return await _context.Fields
+                .Where(f => f.SportCenterId == sportCenterId)
+                .OrderBy(f => f.FieldName)
+                .ThenBy(f => f.Id)
+                .ToListAsync();
+        }
+
         public async Task<(IEnumerable<Fields> Items, int TotalCount)> GetActiveBySportCenterIdAsync(Guid sportCenterId, int pageNumber, int pageSize)
         {
-            ValidatePagination(pageNumber, pageSize);
+            ValidatePagination(ref pageNumber, ref pageSize);
 
             var query = _context.Fields
-                .Where(f => f.SportCenterId == sportCenterId && f.Status == FieldStatus.Active)
+                .Where(f =>
+                    f.SportCenterId == sportCenterId &&
+                    f.Status == FieldStatus.Active &&
+                    f.SportCenter.Status == SportCenterStatus.Active)
                 .AsNoTracking();
 
             var totalCount = await query.CountAsync();
+
             var items = await query
                 .OrderBy(f => f.FieldName)
                 .ThenBy(f => f.Id)
@@ -42,14 +65,17 @@ namespace SportManagement.Repositories.Implements
 
         public async Task<(IEnumerable<Fields> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize)
         {
-            ValidatePagination(pageNumber, pageSize);
+            ValidatePagination(ref pageNumber, ref pageSize);
 
             var query = _context.Fields
-                .Where(f => f.Status == FieldStatus.Active)
+                .Where(f =>
+                    f.Status == FieldStatus.Active &&
+                    f.SportCenter.Status == SportCenterStatus.Active)
                 .Include(f => f.SportCenter)
                 .AsNoTracking();
 
             var totalCount = await query.CountAsync();
+
             var items = await query
                 .OrderBy(f => f.FieldName)
                 .ThenBy(f => f.Id)
@@ -60,25 +86,47 @@ namespace SportManagement.Repositories.Implements
             return (items, totalCount);
         }
 
+        public async Task<bool> NameExistsAsync(Guid sportCenterId, string fieldName, Guid? excludeFieldId = null)
+        {
+            return await _context.Fields.AnyAsync(f =>
+                f.SportCenterId == sportCenterId &&
+                f.FieldName == fieldName &&
+                (!excludeFieldId.HasValue ||
+                 f.Id != excludeFieldId.Value));
+        }
+
         public async Task AddAsync(Fields field)
         {
             await _context.Fields.AddAsync(field);
             await _context.SaveChangesAsync();
         }
 
-        private static void ValidatePagination(int pageNumber, int pageSize)
-        {
-            if (pageNumber < 1)
-                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
-
-            if (pageSize < 1)
-                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be greater than 0.");
-        }
-
         public async Task UpdateAsync(Fields field)
         {
             _context.Fields.Update(field);
             await _context.SaveChangesAsync();
+        }
+
+        public async Task DeleteAsync(Guid id)
+        {
+            var field = await _context.Fields
+                .FirstOrDefaultAsync(f => f.Id == id);
+
+            if (field == null)
+                return;
+
+            field.Status = FieldStatus.Inactive;
+
+            await _context.SaveChangesAsync();
+        }
+
+        private static void ValidatePagination(ref int pageNumber, ref int pageSize)
+        {
+            if (pageNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+
+            if (pageSize < 1 || pageSize > 100)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100.");
         }
     }
 }
