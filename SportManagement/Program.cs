@@ -12,6 +12,9 @@ builder.Services.AddDbContext<AppDbContext>(options =>
 options.UseSqlServer(builder.Configuration.GetConnectionString("DBConnection")));
 
 // Add interface to use (có interface nào thì thêm đó)
+//builder.Services.AddScoped<IFruitRepository, FruitRepository>();
+builder.Services.AddScoped<IBookingRecoveryRepository, BookingRecoveryRepository>();
+builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
 builder.Services.AddScoped<IReviewRepository,ReviewRepository>();
