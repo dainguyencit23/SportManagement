@@ -13,6 +13,9 @@ options.UseSqlServer(builder.Configuration.GetConnectionString("DBConnection")))
 
 // Add interface to use (có interface nào thì thêm đó)
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
+builder.Services.AddScoped<IReviewRepository,ReviewRepository>();
+builder.Services.AddScoped<IFavoriteRepository,FavoriteRepository>();
 builder.Services.AddScoped<IHoldSlotRepository, HoldSlotRepository>();
 builder.Services.AddScoped<IRefundRepository, RefundRepository>();
 // Add services to the container.
