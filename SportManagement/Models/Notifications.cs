@@ -14,7 +14,7 @@ namespace SportManagement.Models
         [Key]
         public Guid Id { get; set; } = Guid.NewGuid();
         [Required(ErrorMessage = "Title is required")]
-        public string Title { get; set; }
+        public string Title { get; set; } = string.Empty;
         public string? Description { get; set; }
         [Required]
         public Guid UserId { get; set; }

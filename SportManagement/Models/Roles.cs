@@ -7,7 +7,7 @@ namespace SportManagement.Models
         [Key]
         public Guid Id { get; set; } = Guid.NewGuid();
         [Required(ErrorMessage = "Role name is required")]
-        public string RoleName { get; set; }
+        public string RoleName { get; set; } = string.Empty;
         public virtual ICollection<UserRoles> UserRoles { get; set; } = new List<UserRoles>();
     }
 }
