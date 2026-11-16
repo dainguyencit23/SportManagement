@@ -31,6 +31,8 @@ namespace SportManagement.Repositories.Implements
 
         public async Task<(IEnumerable<Users> Items, int TotalCount)> GetAllAsync(int pageNumber, int pageSize)
         {
+            ValidatePagination(ref pageNumber, ref pageSize);
+
             var query = _context.Users
                 .Where(u => u.Status != UserStatus.Deleted)
                 .Include(u => u.UserRoles)
@@ -71,6 +73,8 @@ namespace SportManagement.Repositories.Implements
         // admin manage user
         public async Task<(IEnumerable<Users> Items, int TotalCount)> SearchAsync(string? keyword, UserStatus? status, string? roleName, int pageNumber, int pageSize)
         {
+            ValidatePagination(ref pageNumber, ref pageSize);
+
             var query = _context.Users
                  .Include(u => u.UserRoles)
                  .ThenInclude(ur => ur.Role)
@@ -113,6 +117,14 @@ namespace SportManagement.Repositories.Implements
         public async Task<bool> PhoneExistsAsync(string phoneNumber, Guid? excludeUserId)
         {
             return await _context.Users.AnyAsync(u => u.PhoneNumber == phoneNumber && u.Status != UserStatus.Deleted && (excludeUserId == null || u.Id != excludeUserId)); // trong trường hợp chủ phone đổi name
+        }
+        private static void ValidatePagination(ref int pageNumber, ref int pageSize)
+        {
+            if (pageNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+
+            if (pageSize < 1 || pageSize > 100)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100.");
         }
     }
 }

@@ -67,5 +67,13 @@ namespace SportManagement.Repositories.Implements
             _context.FavoriteSportCenters.Remove(favorite);
             await _context.SaveChangesAsync();
         }
+        private static void ValidatePagination(ref int pageNumber, ref int pageSize)
+        {
+            if (pageNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+
+            if (pageSize < 1 || pageSize > 100)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100.");
+        }
     }
 }

@@ -1,12 +1,20 @@
+
 using SportManagement.Models;
+
+using ServiceModel = SportManagement.Models.Services;
 
 namespace SportManagement.Repositories.Interfaces
 {
     public interface IServiceRepository
     {
-        Task<Services?> GetByIdAsync(Guid id);
-        Task<(IEnumerable<Services> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize);
-        Task AddAsync(Services service);
-        Task UpdateAsync(Services service);
+        Task<ServiceModel?> GetByIdAsync(Guid id);
+        Task<(IEnumerable<ServiceModel> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize);
+        Task<IEnumerable<ServiceModel>> GetListAsync(ServiceStatus? status = null,string? keyword = null);
+        Task<bool> NameExistsAsync( string serviceName, Guid? excludeServiceId = null);
+        Task<bool> IsUsedByBookingAsync(Guid serviceId);
+
+        Task AddAsync(ServiceModel service);
+        Task UpdateAsync(ServiceModel service);
+        Task DeleteAsync(Guid id);
     }
 }
