@@ -33,11 +33,11 @@ namespace SportManagement.Repositories.Implements
                 .ToListAsync();
         }
 
-        public async Task<BookingSlots?> GetByIdAsync(Guid bookingId, Guid slotId)
+        public async Task<BookingSlots?> GetByIdAsync(Guid id)
         {
             return await _context.BookingSlots
                 .Include(bs => bs.Slot)
-                .FirstOrDefaultAsync(bs => bs.BookingId == bookingId && bs.SlotId == slotId);
+                .FirstOrDefaultAsync(bs => bs.Id == id);
         }
 
         public async Task AddAsync(BookingSlots bookingSlot)
@@ -52,10 +52,10 @@ namespace SportManagement.Repositories.Implements
             await _context.SaveChangesAsync();
         }
 
-        public async Task DeleteAsync(Guid bookingId, Guid slotId)
+        public async Task DeleteAsync(Guid id)
         {
             var bookingSlot = await _context.BookingSlots
-                .FirstOrDefaultAsync(bs => bs.BookingId == bookingId && bs.SlotId == slotId);
+                .FirstOrDefaultAsync(bs => bs.Id == id);
             if (bookingSlot == null)
                 return;
 
