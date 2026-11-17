@@ -364,12 +364,12 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Users>(e =>
         {
-            e.Property(u => u.RefreshTokenHash).HasMaxLength(64);          // SHA-256 dạng hex = 64 ký tự
+            e.Property(u => u.RefreshTokenHash).HasMaxLength(64);         
             e.Property(u => u.PreviousRefreshTokenHash).HasMaxLength(64);
-            e.Property(u => u.ResetCodeHash).HasMaxLength(64);             // HMAC-SHA256 hex = 64 ký tự
+            e.Property(u => u.ResetCodeHash).HasMaxLength(64);             
 
             e.HasIndex(u => u.RefreshTokenHash);
-            e.HasIndex(u => u.PreviousRefreshTokenHash);                   // Refresh tìm theo cả hai cột
+            e.HasIndex(u => u.PreviousRefreshTokenHash);                  
         });
 
         OnModelCreatingPartial(modelBuilder);

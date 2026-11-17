@@ -2,8 +2,8 @@
 {
     public class FieldResponseDto
     {
-        public int Id { get; set; }
-        public int SportCenterId { get; set; }
+        public Guid Id { get; set; }
+        public Guid SportCenterId { get; set; }
         public string FieldName { get; set; }
         public string FieldType { get; set; }
         public double PricePerSlot { get; set; }

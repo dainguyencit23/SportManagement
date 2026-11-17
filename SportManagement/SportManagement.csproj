@@ -27,9 +27,4 @@
     <PackageReference Include="BCrypt.Net-Next" Version="4.2.0" />
   </ItemGroup>
 
-  <ItemGroup>
-    <Folder Include="Services\Implements\" />
-    <Folder Include="Services\Interfaces\" />
-  </ItemGroup>
-
 </Project>
