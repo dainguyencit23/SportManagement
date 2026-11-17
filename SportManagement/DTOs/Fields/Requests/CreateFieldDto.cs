@@ -4,7 +4,7 @@ namespace SportManagement.DTOs.Fields
 {
     public class CreateFieldDto
     {
-        public int SportCenterId { get; set; }
+        public Guid SportCenterId { get; set; }
         [Required(ErrorMessage = "Field name is required")]
         public string FieldName { get; set; } = string.Empty;
         [Required(ErrorMessage = "Field type is required")]
