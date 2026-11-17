@@ -118,6 +118,53 @@ namespace SportManagement.Repositories.Implements
         {
             return await _context.Users.AnyAsync(u => u.PhoneNumber == phoneNumber && u.Status != UserStatus.Deleted && (excludeUserId == null || u.Id != excludeUserId)); // trong trường hợp chủ phone đổi name
         }
+
+        // tìm user theo token mới và cũ => phát hiện người dùng token đã bị thay
+        public async Task<Users?> GetByRefreshTokenHashAsync(string hash)
+        {
+            return await _context.Users
+                .Include(u => u.UserRoles)
+                .ThenInclude(ur => ur.Role)
+                .FirstOrDefaultAsync(u =>
+                    (u.RefreshTokenHash == hash || u.PreviousRefreshTokenHash == hash)
+                    && u.Status != UserStatus.Deleted);
+        }
+
+        // trả true nếu xoay token thành công.
+        // đảm bảo chỉ 1 trong 2 request
+        public async Task<bool> TryRotateRefreshTokenAsync(Guid userId, string oldHash, string newHash, DateTime expiresAt)
+        {
+            var affected = await _context.Users
+                .Where(u => u.Id == userId && u.RefreshTokenHash == oldHash)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.PreviousRefreshTokenHash, oldHash)
+                    .SetProperty(u => u.RefreshTokenHash, newHash)
+                    .SetProperty(u => u.RefreshTokenExpiresAt, expiresAt));
+            return affected == 1;
+        }
+
+        // reuse detected, lock account (Admin)
+        public async Task RevokeRefreshTokensAsync(Guid userId)
+        {
+            await _context.Users
+                .Where(u => u.Id == userId)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.RefreshTokenHash, (string?)null)
+                    .SetProperty(u => u.PreviousRefreshTokenHash, (string?)null)
+                    .SetProperty(u => u.RefreshTokenExpiresAt, (DateTime?)null));
+        }
+
+        // logout (không tìm thấy cũng không lỗi)
+        public async Task RevokeByTokenHashAsync(string hash)
+        {
+            await _context.Users
+                .Where(u => u.RefreshTokenHash == hash || u.PreviousRefreshTokenHash == hash)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.RefreshTokenHash, (string?)null)
+                    .SetProperty(u => u.PreviousRefreshTokenHash, (string?)null)
+                    .SetProperty(u => u.RefreshTokenExpiresAt, (DateTime?)null));
+        }
+
         private static void ValidatePagination(ref int pageNumber, ref int pageSize)
         {
             if (pageNumber < 1)
