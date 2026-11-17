@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Models;
+using ServiceEntity = SportManagement.Models.Services;
 
 namespace SportManagement.Data;
 
@@ -46,7 +47,7 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<Roles> Roles { get; set; }
 
-    public virtual DbSet<Services> Services { get; set; }
+    public virtual DbSet<ServiceEntity> Services { get; set; }
 
     public virtual DbSet<SportCenters> SportCenters { get; set; }
 
@@ -296,7 +297,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.RoleName).HasMaxLength(255);
         });
 
-        modelBuilder.Entity<Services>(entity =>
+        modelBuilder.Entity<ServiceEntity>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
@@ -359,6 +360,16 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_UserRoles_Users");
+        });
+
+        modelBuilder.Entity<Users>(e =>
+        {
+            e.Property(u => u.RefreshTokenHash).HasMaxLength(64);          // SHA-256 dạng hex = 64 ký tự
+            e.Property(u => u.PreviousRefreshTokenHash).HasMaxLength(64);
+            e.Property(u => u.ResetCodeHash).HasMaxLength(64);             // HMAC-SHA256 hex = 64 ký tự
+
+            e.HasIndex(u => u.RefreshTokenHash);
+            e.HasIndex(u => u.PreviousRefreshTokenHash);                   // Refresh tìm theo cả hai cột
         });
 
         OnModelCreatingPartial(modelBuilder);

@@ -1,9 +1,8 @@
-
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
-
+using ServiceEntity = SportManagement.Models.Services;
 namespace SportManagement.Repositories.Implements
 {
     public class ServiceRepository : IServiceRepository
@@ -15,13 +14,13 @@ namespace SportManagement.Repositories.Implements
             _context = context;
         }
 
-        public async Task<Services?> GetByIdAsync(Guid id)
+        public async Task<ServiceEntity?> GetByIdAsync(Guid id)
         {
             return await _context.Services
                 .FirstOrDefaultAsync(s => s.Id == id);
         }
 
-        public async Task<(IEnumerable<Services> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize)
+        public async Task<(IEnumerable<ServiceEntity> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize)
         {
             ValidatePagination(ref pageNumber, ref pageSize);
 
@@ -41,7 +40,7 @@ namespace SportManagement.Repositories.Implements
             return (items, totalCount);
         }
 
-        public async Task<IEnumerable<Services>> GetListAsync(ServiceStatus? status = null, string? keyword = null)
+        public async Task<IEnumerable<ServiceEntity>> GetListAsync(ServiceStatus? status = null, string? keyword = null)
         {
             var query = _context.Services.AsNoTracking();
 
@@ -72,13 +71,13 @@ namespace SportManagement.Repositories.Implements
                 .AnyAsync(bs => bs.ServiceId == serviceId);
         }
 
-        public async Task AddAsync(Services service)
+        public async Task AddAsync(ServiceEntity service)
         {
             await _context.Services.AddAsync(service);
             await _context.SaveChangesAsync();
         }
 
-        public async Task UpdateAsync(Services service)
+        public async Task UpdateAsync(ServiceEntity service)
         {
             _context.Services.Update(service);
             await _context.SaveChangesAsync();
