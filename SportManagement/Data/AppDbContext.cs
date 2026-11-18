@@ -116,6 +116,8 @@ public partial class AppDbContext : DbContext
         modelBuilder.Entity<BookingSlots>(entity =>
         {
             entity.HasKey(e => new { e.BookingId, e.SlotId });
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.HasIndex(e => new { e.BookingId, e.SlotId }).IsUnique();
 
             entity.HasOne(d => d.Booking).WithMany(p => p.BookingSlots)
                 .HasForeignKey(d => d.BookingId)
@@ -131,6 +133,8 @@ public partial class AppDbContext : DbContext
         modelBuilder.Entity<RecoveryOptionSlots>(entity =>
         {
             entity.HasKey(e => new { e.RecoveryOptionId, e.SlotId });
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.HasIndex(e => new { e.RecoveryOptionId, e.SlotId }).IsUnique();
 
             entity.HasOne(d => d.RecoveryOption).WithMany(p => p.RecoveryOptionSlots)
                 .HasForeignKey(d => d.RecoveryOptionId)
