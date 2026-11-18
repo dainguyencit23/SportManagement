@@ -5,6 +5,8 @@ using Microsoft.OpenApi.Models;
 using SportManagement.Data;
 using SportManagement.Repositories.Implements;
 using SportManagement.Repositories.Interfaces;
+using SportManagement.Services.Implements;
+using SportManagement.Services.Interfaces;
 using System.Text;
 var builder = WebApplication.CreateBuilder(args);
 
@@ -21,6 +23,9 @@ builder.Services.AddScoped<IReviewRepository,ReviewRepository>();
 builder.Services.AddScoped<IFavoriteRepository,FavoriteRepository>();
 builder.Services.AddScoped<IHoldSlotRepository, HoldSlotRepository>();
 builder.Services.AddScoped<IRefundRepository, RefundRepository>();
+
+
+builder.Services.AddScoped<IFavoriteService, FavoriteService>();
 // Add services to the container.
 builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
