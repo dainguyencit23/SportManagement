@@ -22,9 +22,11 @@ namespace SportManagement.Models
         [ForeignKey(nameof(UserId))]
         public virtual Users? User { get; set; }
         public Guid? BookingId { get; set; }
-        public Guid? RecoveryId { get; set; }
         [ForeignKey(nameof(BookingId))]
         public virtual Bookings? Booking { get; set; }
+        public Guid? RecoveryId { get; set; }
+        [ForeignKey(nameof(RecoveryId))]
+        public virtual BookingRecoveries? Recovery { get; set; }
         public bool IsRead { get; set; } = false;
         public NotificationStatus Status { get; set; } = NotificationStatus.Pending;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;

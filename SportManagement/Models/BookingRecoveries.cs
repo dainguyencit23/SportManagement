@@ -29,5 +29,6 @@ namespace SportManagement.Models
         public DateTime? ExpiresAt { get; set; }
         public DateTime? ResolvedAt { get; set; }
         public virtual ICollection<RecoveryOptions> RecoveryOptions { get; set; } = new List<RecoveryOptions>();
+        public virtual ICollection<Notifications> Notifications { get; set; } = new List<Notifications>();
     }
 }

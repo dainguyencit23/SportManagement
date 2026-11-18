@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Models;
@@ -188,6 +188,11 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Notifications_Users");
+
+            entity.HasOne(d => d.Recovery).WithMany(p => p.Notifications)
+                .HasForeignKey(d => d.RecoveryId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Notifications_BookingRecoveries");
         });
 
         modelBuilder.Entity<Payments>(entity =>
