@@ -1,4 +1,5 @@
-﻿using SportManagement.DTOs.SportCenters;
+﻿using SportManagement.DTOs.Favorites.Responses;
+using SportManagement.DTOs.SportCenters;
 
 namespace SportManagement.DTOs.Favorites
 {
@@ -6,6 +7,6 @@ namespace SportManagement.DTOs.Favorites
     {
         public Guid Id { get; set; }
         public DateTime CreatedAt { get; set; }
-        public SportCenterResponseDto SportCenter { get; set; } = new SportCenterResponseDto();
+        public FavoriteSportCenterDto SportCenter { get; set; } = new SportCenterResponseDto();
     }
 }
