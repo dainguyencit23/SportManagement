@@ -3,8 +3,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SportManagement.Data;
+using SportManagement.Hubs;
 using SportManagement.Repositories.Implements;
 using SportManagement.Repositories.Interfaces;
+using SportManagement.Services.Implements;
+using SportManagement.Services.Interfaces;
 using System.Text;
 var builder = WebApplication.CreateBuilder(args);
 
@@ -15,12 +18,14 @@ options.UseSqlServer(builder.Configuration.GetConnectionString("DBConnection")))
 //builder.Services.AddScoped<IFruitRepository, FruitRepository>();
 builder.Services.AddScoped<IBookingRecoveryRepository, BookingRecoveryRepository>();
 builder.Services.AddScoped<INotificationRepository, NotificationRepository>();
+builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
 builder.Services.AddScoped<IReviewRepository,ReviewRepository>();
 builder.Services.AddScoped<IFavoriteRepository,FavoriteRepository>();
 builder.Services.AddScoped<IHoldSlotRepository, HoldSlotRepository>();
 builder.Services.AddScoped<IRefundRepository, RefundRepository>();
+builder.Services.AddSignalR();
 // Add services to the container.
 builder.Services.AddControllers();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
@@ -68,6 +73,22 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
         ValidAudience = builder.Configuration["Jwt:Audience"],
         IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(key))
     };
+    options.Events = new JwtBearerEvents
+    {
+        OnMessageReceived = context =>
+        {
+            var accessToken = context.Request.Query["access_token"];
+            var path = context.HttpContext.Request.Path;
+
+            if (!string.IsNullOrEmpty(accessToken) &&
+                path.StartsWithSegments("/hubs/notifications"))
+            {
+                context.Token = accessToken;
+            }
+
+            return Task.CompletedTask;
+        }
+    };
 });
 builder.Services.AddAuthorization();
 var app = builder.Build();
@@ -92,4 +113,5 @@ app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
 app.Run();

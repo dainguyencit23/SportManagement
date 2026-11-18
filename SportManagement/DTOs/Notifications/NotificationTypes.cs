@@ -16,6 +16,7 @@
         RecoveryOptionsAvailable = 10,
         RecoveryAccepted = 11,
         RecoveryRejected = 12,
-        RecoveryExpired = 13
+        RecoveryExpired = 13,
+        LoginSucceeded = 14
     }
 }

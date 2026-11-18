@@ -16,11 +16,13 @@ namespace SportManagement.Models
         [Required(ErrorMessage = "Title is required")]
         public string Title { get; set; } = string.Empty;
         public string? Description { get; set; }
+        public int Type { get; set; }
         [Required]
         public Guid UserId { get; set; }
         [ForeignKey(nameof(UserId))]
         public virtual Users? User { get; set; }
         public Guid? BookingId { get; set; }
+        public Guid? RecoveryId { get; set; }
         [ForeignKey(nameof(BookingId))]
         public virtual Bookings? Booking { get; set; }
         public bool IsRead { get; set; } = false;
