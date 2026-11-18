@@ -33,6 +33,7 @@ namespace SportManagement.Models
         public double Amount { get; set; }
         public PaymentMethod? PaymentMethod { get; set; }
         public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
+        public string? TransactionReference { get; set; }
         public DateTime? PaidAt { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }

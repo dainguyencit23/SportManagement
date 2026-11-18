@@ -59,8 +59,8 @@ public partial class AppDbContext : DbContext
 
     public virtual DbSet<UserRoles> UserRoles { get; set; }
 
-    protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
-        => optionsBuilder.UseSqlServer("Server=localhost;Database=SportCenterManagement;Trusted_Connection=True;TrustServerCertificate=True;");
+    //protected override void OnConfiguring(DbContextOptionsBuilder optionsBuilder)
+    //    => optionsBuilder.UseSqlServer("Server=localhost;Database=SportCenterManagement;Trusted_Connection=True;TrustServerCertificate=True;");
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -82,6 +82,15 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Bookings_Users");
+        });
+
+        modelBuilder.Entity<Payments>(entity =>
+        {
+            entity.Property(e => e.TransactionReference).HasMaxLength(200);
+            entity.HasIndex(e => e.TransactionReference)
+                .IsUnique()
+                .HasFilter("[TransactionReference] IS NOT NULL")
+                .HasDatabaseName("IX_Payments_TransactionReference");
         });
 
         modelBuilder.Entity<BookingRecoveries>(entity =>

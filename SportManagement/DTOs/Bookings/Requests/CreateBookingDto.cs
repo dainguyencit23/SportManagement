@@ -9,6 +9,7 @@ namespace SportManagement.DTOs.Bookings.Requests
         public DateTime? BookingDate { get; set; }
         public List<Guid> TimeSlotIds { get; set; } = new();
         public List<Guid> ServiceIds { get; set; } = new();
+        public List<BookingServiceSelectionDto> Services { get; set; } = new();
     }
 }
 

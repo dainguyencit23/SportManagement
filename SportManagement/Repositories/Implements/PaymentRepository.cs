@@ -30,6 +30,14 @@ namespace SportManagement.Repositories.Implements
                 .ToListAsync();
         }
 
+        public async Task<IEnumerable<Payments>> GetByStatusAsync(PaymentStatus status)
+        {
+            return await _context.Payments
+                .Where(p => p.Status == status)
+                .OrderBy(p => p.CreatedAt)
+                .ToListAsync();
+        }
+
         public async Task<IEnumerable<Payments>> GetByBookingIdAndStatusAsync(Guid bookingId, PaymentStatus status)
         {
             return await _context.Payments
