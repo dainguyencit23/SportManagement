@@ -24,7 +24,7 @@ namespace SportManagement.Models
         public Guid FieldId { get; set; }
         [ForeignKey(nameof(FieldId))]
         public virtual Fields? Field { get; set; }
-        public DateTime? BookingDate { get; set; }
+        public DateOnly? BookingDate { get; set; }
         public double TotalPrice { get; set; }
         public BookingStatus Status { get; set; } = BookingStatus.Pending;
         public string? CheckInCode { get; set; }

@@ -15,7 +15,7 @@ namespace SportManagement.Models
         public Guid SportCenterId { get; set; }
         [ForeignKey(nameof(SportCenterId))]
         public virtual SportCenters? SportCenter { get; set; }
-        public Guid? BookingId { get; set; }
+        public Guid BookingId { get; set; }
         [ForeignKey(nameof(BookingId))]
         public virtual Bookings? Booking { get; set; }
         [Range(1, 5)]
