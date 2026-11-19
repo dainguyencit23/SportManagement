@@ -1,3 +1,4 @@
+
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.Models;
@@ -27,20 +28,19 @@ namespace SportManagement.Repositories.Implements
                 .Include(f => f.SportCenter)
                 .FirstOrDefaultAsync(f =>
                     f.Id == id &&
-                    f.SportCenter!.OwnerId == ownerId);
+                    f.SportCenter.OwnerId == ownerId);
         }
 
         public async Task<IEnumerable<Fields>> GetByCenterAsync(Guid sportCenterId)
         {
             return await _context.Fields
-                .AsNoTracking()
                 .Where(f => f.SportCenterId == sportCenterId)
                 .OrderBy(f => f.FieldName)
                 .ThenBy(f => f.Id)
                 .ToListAsync();
         }
 
-        public async Task<(IEnumerable<Fields> Items, int TotalCount)> GetActiveBySportCenterIdAsync(Guid sportCenterId, int pageNumber, int pageSize, string? fieldType = null)
+        public async Task<(IEnumerable<Fields> Items, int TotalCount)> GetActiveBySportCenterIdAsync(Guid sportCenterId, int pageNumber, int pageSize)
         {
             ValidatePagination(ref pageNumber, ref pageSize);
 
@@ -48,12 +48,8 @@ namespace SportManagement.Repositories.Implements
                 .Where(f =>
                     f.SportCenterId == sportCenterId &&
                     f.Status == FieldStatus.Active &&
-                    f.SportCenter!.Status == SportCenterStatus.Active)
+                    f.SportCenter.Status == SportCenterStatus.Active)
                 .AsNoTracking();
-
-            // Optional filter by field type (Search Available Slots: field type, sport center, date)
-            if (!string.IsNullOrWhiteSpace(fieldType))
-                query = query.Where(f => f.FieldType == fieldType);
 
             var totalCount = await query.CountAsync();
 
@@ -67,20 +63,16 @@ namespace SportManagement.Repositories.Implements
             return (items, totalCount);
         }
 
-        public async Task<(IEnumerable<Fields> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize, string? fieldType = null)
+        public async Task<(IEnumerable<Fields> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize)
         {
             ValidatePagination(ref pageNumber, ref pageSize);
 
             var query = _context.Fields
                 .Where(f =>
                     f.Status == FieldStatus.Active &&
-                    f.SportCenter!.Status == SportCenterStatus.Active)
+                    f.SportCenter.Status == SportCenterStatus.Active)
                 .Include(f => f.SportCenter)
                 .AsNoTracking();
-
-            // Optional filter by field type (Search Available Slots: field type, sport center, date)
-            if (!string.IsNullOrWhiteSpace(fieldType))
-                query = query.Where(f => f.FieldType == fieldType);
 
             var totalCount = await query.CountAsync();
 
@@ -94,24 +86,13 @@ namespace SportManagement.Repositories.Implements
             return (items, totalCount);
         }
 
-        // Removed fields (Inactive = soft deleted) do not block their name
         public async Task<bool> NameExistsAsync(Guid sportCenterId, string fieldName, Guid? excludeFieldId = null)
         {
             return await _context.Fields.AnyAsync(f =>
                 f.SportCenterId == sportCenterId &&
-                f.Status != FieldStatus.Inactive &&
                 f.FieldName == fieldName &&
-                (!excludeFieldId.HasValue || f.Id != excludeFieldId.Value));
-        }
-
-        // "Upcoming" is counted by date: today's bookings still count
-        public async Task<bool> HasUpcomingConfirmedBookingsAsync(Guid fieldId)
-        {
-            var today = DateTime.Today;
-            return await _context.Bookings.AnyAsync(b =>
-                b.FieldId == fieldId &&
-                b.Status == BookingStatus.Confirmed &&
-                b.BookingDate >= today);
+                (!excludeFieldId.HasValue ||
+                 f.Id != excludeFieldId.Value));
         }
 
         public async Task AddAsync(Fields field)
@@ -120,22 +101,22 @@ namespace SportManagement.Repositories.Implements
             await _context.SaveChangesAsync();
         }
 
-        // Mark only this field as modified. Update(field) would also mark the loaded SportCenter
-        // as modified and could overwrite a status the admin has just changed.
         public async Task UpdateAsync(Fields field)
         {
-            _context.Entry(field).State = EntityState.Modified;
+            _context.Fields.Update(field);
             await _context.SaveChangesAsync();
         }
 
-        // Soft delete
         public async Task DeleteAsync(Guid id)
         {
-            var field = await _context.Fields.FirstOrDefaultAsync(f => f.Id == id);
+            var field = await _context.Fields
+                .FirstOrDefaultAsync(f => f.Id == id);
+
             if (field == null)
                 return;
 
             field.Status = FieldStatus.Inactive;
+
             await _context.SaveChangesAsync();
         }
 
