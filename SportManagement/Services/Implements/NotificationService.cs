@@ -1,0 +1,381 @@
+using SportManagement.DTOs.Notifications.Requests;
+using SportManagement.DTOs.Notifications.Responses;
+using SportManagement.DTOs.Notifications;
+using Microsoft.AspNetCore.SignalR;
+using SportManagement.Models;
+using SportManagement.Repositories.Interfaces;
+using SportManagement.Services.Interfaces;
+using SportManagement.Hubs;
+
+namespace SportManagement.Services.Implements
+{
+    public class NotificationService : INotificationService
+    {
+        private readonly INotificationRepository _notificationRepository;
+        private readonly IBookingRepository _bookingRepository;
+        private readonly IPaymentRepository _paymentRepository;
+        private readonly IRefundRepository _refundRepository;
+        private readonly IBookingRecoveryRepository _bookingRecoveryRepository;
+        private readonly IUserRepository _userRepository;
+        private readonly IHubContext<NotificationHub> _hubContext;
+        private readonly ILogger<NotificationService> _logger;
+
+        public NotificationService(
+            INotificationRepository notificationRepository,
+            IBookingRepository bookingRepository,
+            IPaymentRepository paymentRepository,
+            IRefundRepository refundRepository,
+            IBookingRecoveryRepository bookingRecoveryRepository,
+            IUserRepository userRepository,
+            IHubContext<NotificationHub> hubContext,
+            ILogger<NotificationService> logger)
+        {
+            _notificationRepository = notificationRepository;
+            _bookingRepository = bookingRepository;
+            _paymentRepository = paymentRepository;
+            _refundRepository = refundRepository;
+            _bookingRecoveryRepository = bookingRecoveryRepository;
+            _userRepository = userRepository;
+            _hubContext = hubContext;
+            _logger = logger;
+        }
+
+        public async Task<NotificationDto> CreateAsync(CreateNotificationDto request)
+        {
+            ArgumentNullException.ThrowIfNull(request);
+            ValidateUserId(request.UserId);
+
+            if (string.IsNullOrWhiteSpace(request.Title))
+                throw new ArgumentException("Title is required.", nameof(request));
+
+            if (string.IsNullOrWhiteSpace(request.Message))
+                throw new ArgumentException("Message is required.", nameof(request));
+
+            if (!Enum.IsDefined(typeof(NotificationTypes), request.Type))
+                throw new ArgumentException("Invalid notification type.", nameof(request));
+
+            var notification = new Notifications
+            {
+                UserId = request.UserId,
+                Title = request.Title.Trim(),
+                Description = request.Message.Trim(),
+                Type = (int)request.Type,
+                BookingId = request.BookingId,
+                RecoveryId = request.RecoveryId
+            };
+
+            await _notificationRepository.AddAsync(notification);
+            var notificationDto = MapToDto(notification);
+            try
+            {
+                await _hubContext.Clients
+                    .Group(notification.UserId.ToString())
+                    .SendAsync("ReceiveNotification", notificationDto);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(
+                    ex,
+                    "Failed to send notification {NotificationId} to user {UserId}",
+                    notification.Id,
+                    notification.UserId
+                );
+            }
+
+            return notificationDto;
+        }
+
+        public async Task<NotificationDto?> GetByIdAsync(Guid notificationId, Guid userId)
+        {
+            ValidateUserId(userId);
+
+            if (notificationId == Guid.Empty)
+                throw new ArgumentException("NotificationId is required.", nameof(notificationId));
+
+            var notification = await _notificationRepository.GetByIdAsync(notificationId);
+            if (notification == null || notification.UserId != userId)
+                return null;
+
+            return MapToDto(notification);
+        }
+
+        public async Task<NotificationListResponseDto> GetByUserIdAsync(
+            Guid userId,
+            int pageNumber,
+            int pageSize)
+        {
+            ValidateUserId(userId);
+            ValidatePagination(pageNumber, pageSize);
+
+            var (items, totalCount, unreadCount) =
+                await _notificationRepository.GetByUserIdAsync(userId, pageNumber, pageSize);
+
+            return new NotificationListResponseDto
+            {
+                Notifications = items.Select(MapToDto).ToList(),
+                TotalCount = totalCount,
+                UnreadCount = unreadCount,
+                PageNumber = pageNumber,
+                PageSize = pageSize,
+                TotalPages = (int)Math.Ceiling(totalCount / (double)pageSize)
+            };
+        }
+
+        private static void ValidatePagination(int pageNumber, int pageSize)
+        {
+            if (pageNumber < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+
+            if (pageSize < 1)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be greater than 0.");
+        }
+
+        public async Task<int> GetUnreadCountAsync(Guid userId)
+        {
+            ValidateUserId(userId);
+            return await _notificationRepository.GetUnreadCountAsync(userId);
+        }
+
+        public async Task<bool> MarkAsReadAsync(Guid userId, MarkNotificationAsReadDto request)
+        {
+            ValidateUserId(userId);
+            ArgumentNullException.ThrowIfNull(request);
+
+            if (request.NotificationId == Guid.Empty)
+                throw new ArgumentException("NotificationId is required.", nameof(request));
+
+            return await _notificationRepository.MarkAsReadAsync(
+                request.NotificationId,
+                userId);
+        }
+
+        public async Task<int> MarkAllAsReadAsync(Guid userId)
+        {
+            ValidateUserId(userId);
+            return await _notificationRepository.MarkAllAsReadAsync(userId);
+        }
+
+        // Login Notification
+        public async Task NotifyLoginSucceededAsync(Guid userId)
+        {
+            ValidateUserId(userId);
+            var user = await _userRepository.GetByIdAsync(userId)
+                ?? throw new KeyNotFoundException($"User '{userId}' was not found.");
+
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = user.Id,
+                Title = "Login succeeded",
+                Message = "You have signed in successfully.",
+                Type = NotificationTypes.LoginSucceeded
+            });
+        }
+
+        // Booking Notifications
+        public Task NotifyBookingCreatedAsync(Guid bookingId)
+        {
+            return NotifyBookingAsync(
+                bookingId,
+                NotificationTypes.BookingCreated,
+                "Booking created",
+                "Your booking has been created successfully.");
+        }
+
+        public Task NotifyBookingConfirmedAsync(Guid bookingId)
+        {
+            return NotifyBookingAsync(
+                bookingId,
+                NotificationTypes.BookingConfirmed,
+                "Booking confirmed",
+                "Your booking has been confirmed.");
+        }
+
+        public Task NotifyBookingCompletedAsync(Guid bookingId)
+        {
+            return NotifyBookingAsync(
+                bookingId,
+                NotificationTypes.BookingCompleted,
+                "Booking completed",
+                "Your booking has been completed.");
+        }
+
+        public Task NotifyBookingCancelledAsync(Guid bookingId)
+        {
+            return NotifyBookingAsync(
+                bookingId,
+                NotificationTypes.BookingCancelled,
+                "Booking cancelled",
+                "Your booking has been cancelled.");
+        }
+
+        private async Task NotifyBookingAsync(
+            Guid bookingId, NotificationTypes type, string title, string message)
+        {
+            ValidateId(bookingId, nameof(bookingId), "BookingId");
+            var booking = await _bookingRepository.GetByIdAsync(bookingId)
+                ?? throw new KeyNotFoundException($"Booking '{bookingId}' was not found.");
+
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = booking.UserId,
+                BookingId = booking.Id,
+                Title = title,
+                Message = message,
+                Type = type
+            });
+        }
+
+        // Payment Notifications
+        public Task NotifyPaymentCompletedAsync(Guid paymentId)
+        {
+            return PaymentNotificationAsync(
+                paymentId,
+                NotificationTypes.PaymentSucceeded,
+                "Payment completed",
+                "Your booking payment has been completed successfully.");
+        }
+
+        public Task NotifyPaymentFailedAsync(Guid paymentId)
+        {
+            return PaymentNotificationAsync(
+                paymentId,
+                NotificationTypes.PaymentFailed,
+                "Payment failed",
+                "Your booking payment has failed. Please try again.");
+        }
+
+        private async Task PaymentNotificationAsync(
+            Guid paymentId, NotificationTypes type, string title, string message)
+        {
+            ValidateId(paymentId, nameof(paymentId), "PaymentId");
+            var payment = await _paymentRepository.GetByIdAsync(paymentId)
+                ?? throw new KeyNotFoundException($"Payment '{paymentId}' was not found.");
+
+            var booking = payment.Booking
+                ?? throw new InvalidOperationException("The payment is not linked to a booking.");
+
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = booking.UserId,
+                BookingId = payment.BookingId,
+                Title = title,
+                Message = message,
+                Type = type
+            });
+        }
+
+        // Refund Notifications
+        public async Task NotifyRefundCompletedAsync(Guid refundId)
+        {
+            ValidateId(refundId, nameof(refundId), "RefundId");
+            var refund = await _refundRepository.GetByIdAsync(refundId)
+                ?? throw new KeyNotFoundException($"Refund '{refundId}' was not found.");
+
+            var booking = refund.Payment?.Booking
+                ?? throw new InvalidOperationException("The refund payment is not linked to a booking.");
+
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = booking.UserId,
+                BookingId = booking.Id,
+                Title = "Refund completed",
+                Message = "Your refund has been processed successfully.",
+                Type = NotificationTypes.RefundProcessed
+            });
+        }
+
+        // Recovery Notifications
+        public Task NotifyRecoveryCreatedAsync(Guid recoveryId)
+        {
+            return NotifyRecoveryAsync(
+                recoveryId,
+                NotificationTypes.RecoveryCreated,
+                "Recovery request created",
+                "A recovery request has been created for your booking.");
+        }
+
+        public Task NotifyRecoveryOptionsAvailableAsync(Guid recoveryId)
+        {
+            return NotifyRecoveryAsync(
+                recoveryId,
+                NotificationTypes.RecoveryOptionsAvailable,
+                "Recovery options available",
+                "Replacement booking options are available for your booking.");
+        }
+
+        public Task NotifyRecoveryAcceptedAsync(Guid recoveryId)
+        {
+            return NotifyRecoveryAsync(
+                recoveryId,
+                NotificationTypes.RecoveryAccepted,
+                "Recovery accepted",
+                "Your booking recovery option has been accepted.");
+        }
+
+        public Task NotifyRecoveryRejectedAsync(Guid recoveryId)
+        {
+            return NotifyRecoveryAsync(
+                recoveryId,
+                NotificationTypes.RecoveryRejected,
+                "Recovery rejected",
+                "Your booking recovery request has been rejected.");
+        }
+
+        public Task NotifyRecoveryExpiredAsync(Guid recoveryId)
+        {
+            return NotifyRecoveryAsync(
+                recoveryId,
+                NotificationTypes.RecoveryExpired,
+                "Recovery expired",
+                "Your booking recovery request has expired.");
+        }
+
+        private async Task NotifyRecoveryAsync(
+            Guid recoveryId,NotificationTypes type,string title,string message)
+        {
+            ValidateId(recoveryId, nameof(recoveryId), "RecoveryId");
+            var recovery = await _bookingRecoveryRepository.GetByIdAsync(recoveryId)
+                ?? throw new KeyNotFoundException($"Recovery '{recoveryId}' was not found.");
+
+            var booking = recovery.Booking
+                ?? throw new InvalidOperationException("The recovery is not linked to a booking.");
+
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = booking.UserId,
+                BookingId = booking.Id,
+                RecoveryId = recovery.Id,
+                Title = title,
+                Message = message,
+                Type = type
+            });
+        }
+
+        private static void ValidateId(Guid id, string parameterName, string displayName)
+        {
+            if (id == Guid.Empty)
+                throw new ArgumentException($"{displayName} is required.", parameterName);
+        }
+
+        private static NotificationDto MapToDto(Notifications notification)
+        {
+            return new NotificationDto
+            {
+                Id = notification.Id,
+                Title = notification.Title,
+                Message = notification.Description ?? string.Empty,
+                Type = (NotificationTypes)notification.Type,
+                BookingId = notification.BookingId,
+                RecoveryId = notification.RecoveryId,
+                IsRead = notification.IsRead,
+                CreatedAt = notification.CreatedAt
+            };
+        }
+
+        private static void ValidateUserId(Guid userId)
+        {
+            if (userId == Guid.Empty)
+                throw new ArgumentException("UserId is required.", nameof(userId));
+        }
+    }
+}

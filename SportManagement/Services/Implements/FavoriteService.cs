@@ -1,4 +1,5 @@
-﻿using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.Data.SqlClient;
+using Microsoft.EntityFrameworkCore;
 using SportManagement.DTOs.Favorites;
 using SportManagement.DTOs.Favorites.Responses;
 using SportManagement.Models;
@@ -45,9 +46,10 @@ namespace SportManagement.Services.Implements
             {
                 await _favoriteRepo.AddAsync(favorite);
             }
-            catch (DbUpdateException ex)
+            catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
             {
-                throw new InvalidOperationException("This sport center is already in your favorites.");
+                throw new InvalidOperationException(
+                    "This sport center is already in your favorites.");
             }
 
             var item = await _favoriteRepo.GetItemByIdAsync(favorite.Id, userId) ?? throw new InvalidOperationException("Unable to load the newly created favorite.");

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Models;
@@ -115,7 +115,9 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<BookingSlots>(entity =>
         {
-            entity.HasKey(e => new { e.BookingId, e.SlotId });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.HasIndex(e => new { e.BookingId, e.SlotId }).IsUnique();
 
             entity.HasOne(d => d.Booking).WithMany(p => p.BookingSlots)
                 .HasForeignKey(d => d.BookingId)
@@ -130,7 +132,9 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<RecoveryOptionSlots>(entity =>
         {
-            entity.HasKey(e => new { e.RecoveryOptionId, e.SlotId });
+            entity.HasKey(e => e.Id);
+            entity.Property(e => e.Id).ValueGeneratedNever();
+            entity.HasIndex(e => new { e.RecoveryOptionId, e.SlotId }).IsUnique();
 
             entity.HasOne(d => d.RecoveryOption).WithMany(p => p.RecoveryOptionSlots)
                 .HasForeignKey(d => d.RecoveryOptionId)
@@ -149,7 +153,8 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
-
+            entity.HasIndex(f => new { f.UserId, f.SportCenterId })
+                  .IsUnique();
             entity.HasOne(d => d.SportCenter).WithMany(p => p.Favorites)
                 .HasForeignKey(d => d.SportCenterId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
@@ -184,6 +189,11 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.UserId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Notifications_Users");
+
+            entity.HasOne(d => d.Recovery).WithMany(p => p.Notifications)
+                .HasForeignKey(d => d.RecoveryId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Notifications_BookingRecoveries");
         });
 
         modelBuilder.Entity<Payments>(entity =>
@@ -206,7 +216,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.HasIndex(e => new { e.FieldId, e.BookingDate, e.Status, e.ExpiresAt });
-                entity.HasIndex(e => new
+            entity.HasIndex(e => new
             {
                 e.UserId,
                 e.Status,
@@ -241,7 +251,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Amount).HasColumnType("decimal(15, 2)");
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.RefundedAt).HasColumnType("datetime");
-            entity.HasIndex(e => new {e.PaymentId, e.CreatedAt});
+            entity.HasIndex(e => new { e.PaymentId, e.CreatedAt });
             entity.HasOne(d => d.Payment).WithMany(p => p.Refunds)
                 .HasForeignKey(d => d.PaymentId)
                 .OnDelete(DeleteBehavior.ClientSetNull);
@@ -364,12 +374,12 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Users>(e =>
         {
-            e.Property(u => u.RefreshTokenHash).HasMaxLength(64);         
+            e.Property(u => u.RefreshTokenHash).HasMaxLength(64);
             e.Property(u => u.PreviousRefreshTokenHash).HasMaxLength(64);
-            e.Property(u => u.ResetCodeHash).HasMaxLength(64);             
+            e.Property(u => u.ResetCodeHash).HasMaxLength(64);
 
             e.HasIndex(u => u.RefreshTokenHash);
-            e.HasIndex(u => u.PreviousRefreshTokenHash);                  
+            e.HasIndex(u => u.PreviousRefreshTokenHash);
         });
 
         OnModelCreatingPartial(modelBuilder);

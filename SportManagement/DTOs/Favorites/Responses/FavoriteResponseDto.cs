@@ -7,6 +7,6 @@ namespace SportManagement.DTOs.Favorites
     {
         public Guid Id { get; set; }
         public DateTime CreatedAt { get; set; }
-        public FavoriteSportCenterDto SportCenter { get; set; } = new SportCenterResponseDto();
+        public FavoriteSportCenterDto SportCenter { get; set; } = new FavoriteSportCenterDto();
     }
 }
