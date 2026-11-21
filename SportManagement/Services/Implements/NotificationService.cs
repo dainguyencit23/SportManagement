@@ -17,6 +17,7 @@ namespace SportManagement.Services.Implements
         private readonly IRefundRepository _refundRepository;
         private readonly IBookingRecoveryRepository _bookingRecoveryRepository;
         private readonly IUserRepository _userRepository;
+        private readonly ISportCenterRepository _sportCenterRepository;
         private readonly IHubContext<NotificationHub> _hubContext;
         private readonly ILogger<NotificationService> _logger;
 
@@ -27,6 +28,7 @@ namespace SportManagement.Services.Implements
             IRefundRepository refundRepository,
             IBookingRecoveryRepository bookingRecoveryRepository,
             IUserRepository userRepository,
+            ISportCenterRepository sportCenterRepository,
             IHubContext<NotificationHub> hubContext,
             ILogger<NotificationService> logger)
         {
@@ -36,6 +38,7 @@ namespace SportManagement.Services.Implements
             _refundRepository = refundRepository;
             _bookingRecoveryRepository = bookingRecoveryRepository;
             _userRepository = userRepository;
+            _sportCenterRepository = sportCenterRepository;
             _hubContext = hubContext;
             _logger = logger;
         }
@@ -155,8 +158,8 @@ namespace SportManagement.Services.Implements
             return await _notificationRepository.MarkAllAsReadAsync(userId);
         }
 
-        // Login Notification
-        public async Task NotifyLoginSucceededAsync(Guid userId)
+        // Registration Notification
+        public async Task NotifyRegistrationSucceededAsync(Guid userId)
         {
             ValidateUserId(userId);
             var user = await _userRepository.GetByIdAsync(userId)
@@ -165,9 +168,9 @@ namespace SportManagement.Services.Implements
             await CreateAsync(new CreateNotificationDto
             {
                 UserId = user.Id,
-                Title = "Login succeeded",
-                Message = "You have signed in successfully.",
-                Type = NotificationTypes.LoginSucceeded
+                Title = "Registration succeeded",
+                Message = "You have registered successfully.",
+                Type = NotificationTypes.RegistrationSucceeded
             });
         }
 
@@ -206,6 +209,45 @@ namespace SportManagement.Services.Implements
                 NotificationTypes.BookingCancelled,
                 "Booking cancelled",
                 "Your booking has been cancelled.");
+        }
+
+        public async Task NotifyBookingsCancelledBySuspensionAsync(IEnumerable<Guid> bookingIds)
+        {
+            if (bookingIds == null || !bookingIds.Any())
+                throw new ArgumentException("BookingIds cannot be null or empty.", nameof(bookingIds));
+            foreach (var bookingId in bookingIds)
+            {
+                await NotifyBookingAsync(bookingId,
+                    NotificationTypes.BookingsCancelledBySuspension,
+                    "Booking cancelled due to sport center suspension",
+                    "Your booking has been cancelled due to the suspension of the sport center.");
+            }
+        }
+
+        public async Task NotifyOwnerBookingCancelledAsync(Guid bookingId)
+        {
+            ValidateId(bookingId, nameof(bookingId), "BookingId");
+            var booking = await _bookingRepository.GetByIdAsync(bookingId)
+                ?? throw new KeyNotFoundException($"Booking '{bookingId}' was not found.");
+            var owner = await _userRepository.GetByIdAsync(booking.Field.SportCenter.OwnerId)
+                ?? throw new KeyNotFoundException($"Owner '{booking.Field.SportCenter.OwnerId}' was not found.");
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = owner.Id,
+                BookingId = booking.Id,
+                Title = "Booking cancelled",
+                Message = "A booking has been cancelled.",
+                Type = NotificationTypes.BookingCancelled
+            });
+        }
+
+        public Task NotifyBookingNoShowAsync(Guid bookingId)
+        {
+            return NotifyBookingAsync(
+                bookingId,
+                NotificationTypes.BookingNoShow,
+                "Booking no-show",
+                "Your booking has been marked as a no-show.");
         }
 
         private async Task NotifyBookingAsync(
@@ -265,7 +307,26 @@ namespace SportManagement.Services.Implements
         }
 
         // Refund Notifications
-        public async Task NotifyRefundCompletedAsync(Guid refundId)
+        public Task NotifyRefundCompletedAsync(Guid refundId)
+        {
+            return RefundNotificationAsync(
+                refundId,
+                NotificationTypes.RefundProcessed,
+                "Refund processed",
+                "Your refund has been processed successfully.");
+        }
+
+        public Task NotifyRefundFailedAsync(Guid refundId)
+        {
+            return RefundNotificationAsync(
+                refundId,
+                NotificationTypes.RefundFailed,
+                "Refund failed",
+                "Your refund has failed. Please contact support.");
+        }
+
+        private async Task RefundNotificationAsync(
+            Guid refundId, NotificationTypes type, string title, string message)
         {
             ValidateId(refundId, nameof(refundId), "RefundId");
             var refund = await _refundRepository.GetByIdAsync(refundId)
@@ -278,9 +339,9 @@ namespace SportManagement.Services.Implements
             {
                 UserId = booking.UserId,
                 BookingId = booking.Id,
-                Title = "Refund completed",
-                Message = "Your refund has been processed successfully.",
-                Type = NotificationTypes.RefundProcessed
+                Title = title,
+                Message = message,
+                Type = type
             });
         }
 
@@ -351,6 +412,53 @@ namespace SportManagement.Services.Implements
             });
         }
 
+        public async Task NotifySportCenterSuspendedAsync(Guid sportCenterId)
+        {
+            ValidateId(sportCenterId, nameof(sportCenterId), "SportCenterId");
+            var sportCenter = await _sportCenterRepository.GetByIdAsync(sportCenterId)
+                ?? throw new KeyNotFoundException($"Sport center '{sportCenterId}' was not found.");
+
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = sportCenter.OwnerId,
+                Title = "Sport center suspended",
+                Message = $"Your sport center '{sportCenter.CenterName}' has been suspended.",
+                Type = NotificationTypes.SportCenterSuspended
+            });
+        }
+
+        // Owner approval notifications
+        public async Task NotifyOwnerApprovedAsync(Guid userId)
+        {
+            ValidateUserId(userId);
+            var user = await _userRepository.GetByIdAsync(userId)
+                ?? throw new KeyNotFoundException($"User '{userId}' was not found.");
+
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = user.Id,
+                Title = "Owner account approved",
+                Message = "Your owner account has been approved.",
+                Type = NotificationTypes.OwnerApproved
+            });
+        }
+
+        public async Task NotifyOwnerRejectedAsync(Guid userId, string rejectionReason)
+        {
+            ValidateUserId(userId);
+            var user = await _userRepository.GetByIdAsync(userId)
+                ?? throw new KeyNotFoundException($"User '{userId}' was not found.");
+
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = user.Id,
+                Title = "Owner account rejected",
+                Message = $"Your owner account has been rejected. Reason: {rejectionReason}",
+                Type = NotificationTypes.OwnerRejected
+            });
+        }
+
+        // Feature
         private static void ValidateId(Guid id, string parameterName, string displayName)
         {
             if (id == Guid.Empty)

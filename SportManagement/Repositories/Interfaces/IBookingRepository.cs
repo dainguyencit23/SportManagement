@@ -6,8 +6,8 @@ namespace SportManagement.Repositories.Interfaces
     {
         Task<Bookings?> GetByIdAsync(Guid id);
         Task<(IEnumerable<Bookings> Items, int TotalCount)> GetByUserIdAsync(Guid userId, int pageNumber, int pageSize);
-        Task<IEnumerable<Bookings>> GetByFieldAndDateAsync(Guid fieldId, DateTime bookingDate, IEnumerable<BookingStatus> statuses);
-        Task<IEnumerable<Bookings>> GetUpcomingConfirmedByFieldAsync(Guid fieldId, DateTime fromDate);
+        Task<IEnumerable<Bookings>> GetByFieldAndDateAsync(Guid fieldId, DateOnly bookingDate, IEnumerable<BookingStatus> statuses);
+        Task<IEnumerable<Bookings>> GetUpcomingConfirmedByFieldAsync(Guid fieldId, DateOnly fromDate);
         Task<(IEnumerable<Bookings> Items, int TotalCount)> GetAllAsync(int pageNumber, int pageSize);
         Task AddAsync(Bookings booking);
         Task UpdateAsync(Bookings booking);

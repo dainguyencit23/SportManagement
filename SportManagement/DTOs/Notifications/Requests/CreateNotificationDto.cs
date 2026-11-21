@@ -1,4 +1,5 @@
 ﻿using System.ComponentModel.DataAnnotations;
+using SportManagement.Models;
 
 namespace SportManagement.DTOs.Notifications.Requests
 {
