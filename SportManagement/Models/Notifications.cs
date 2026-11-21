@@ -22,17 +22,20 @@ namespace SportManagement.Models
         PaymentSucceeded = 7,
         PaymentFailed = 8,
         RefundProcessed = 9,
+        RefundFailed = 10,
 
-        RecoveryCreated = 10,
-        RecoveryOptionsAvailable = 11,
-        RecoveryAccepted = 12,
-        RecoveryRejected = 13,
-        RecoveryExpired = 14,
-        RegistrationSucceeded = 15,
-        SportCenterSuspended = 16,
-        OwnerApproved = 17,
-        OwnerRejected = 18,
-        BookingsCancelledBySuspension = 19
+        RecoveryCreated = 11,
+        RecoveryOptionsAvailable = 12,
+        RecoveryAccepted = 13,
+        RecoveryRejected = 14,
+        RecoveryExpired = 15,
+
+        RegistrationSucceeded = 16,
+        SportCenterSuspended = 17,
+        
+        OwnerApproved = 18,
+        OwnerRejected = 19,
+        BookingsCancelledBySuspension = 20
     }
 
     public class Notifications

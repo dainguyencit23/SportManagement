@@ -320,7 +320,7 @@ namespace SportManagement.Services.Implements
         {
             return RefundNotificationAsync(
                 refundId,
-                NotificationTypes.RefundProcessed,
+                NotificationTypes.RefundFailed,
                 "Refund failed",
                 "Your refund has failed. Please contact support.");
         }

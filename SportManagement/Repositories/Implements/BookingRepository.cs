@@ -18,6 +18,7 @@ namespace SportManagement.Repositories.Implements
         {
             return await _context.Bookings
                 .Include(b => b.Field)
+                    .ThenInclude(f => f.SportCenter)
                 .Include(b => b.BookingSlots)
                     .ThenInclude(bs => bs.Slot)
                 .Include(b => b.BookingServices)
@@ -33,6 +34,7 @@ namespace SportManagement.Repositories.Implements
             var query = _context.Bookings
                 .Where(b => b.UserId == userId)
                 .Include(b => b.Field)
+                    .ThenInclude(f => f.SportCenter)
                 .Include(b => b.BookingSlots)
                     .ThenInclude(bs => bs.Slot)
                 .Include(b => b.BookingServices)
@@ -51,7 +53,7 @@ namespace SportManagement.Repositories.Implements
             return (items, totalCount);
         }
 
-        public async Task<IEnumerable<Bookings>> GetByFieldAndDateAsync(Guid fieldId, DateTime bookingDate, IEnumerable<BookingStatus> statuses)
+        public async Task<IEnumerable<Bookings>> GetByFieldAndDateAsync(Guid fieldId, DateOnly bookingDate, IEnumerable<BookingStatus> statuses)
         {
             var statusValues = statuses.ToList();
 
@@ -65,7 +67,7 @@ namespace SportManagement.Repositories.Implements
                 .ToListAsync();
         }
 
-        public async Task<IEnumerable<Bookings>> GetUpcomingConfirmedByFieldAsync(Guid fieldId, DateTime fromDate)
+        public async Task<IEnumerable<Bookings>> GetUpcomingConfirmedByFieldAsync(Guid fieldId, DateOnly fromDate)
         {
             return await _context.Bookings
                 .Where(b => b.FieldId == fieldId && b.BookingDate >= fromDate && b.Status == BookingStatus.Confirmed)
