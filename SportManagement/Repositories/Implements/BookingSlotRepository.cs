@@ -22,7 +22,7 @@ namespace SportManagement.Repositories.Implements
                 .AsNoTracking()
                 .ToListAsync();
         }
-
+        public async Task<IEnumerable<Guid>> GetBookedSlotIdsAsync(Guid fieldId, DateOnly bookingDate, IEnumerable<BookingStatus> statuses)
         {
             var statusValues = statuses.ToList();
 

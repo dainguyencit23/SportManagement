@@ -4,7 +4,7 @@ using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
 namespace SportManagement.Repositories.Implements
 {
-    public class UserRepository : IUserRepository //nhớ khai báo interfaces trong Program.cs
+    public class UserRepository : IUserRepository
     {
         private readonly AppDbContext _context;
 
@@ -42,6 +42,7 @@ namespace SportManagement.Repositories.Implements
             var totalCount = await query.CountAsync();
             var items = await query
                 .OrderByDescending(u => u.CreatedAt)
+                .ThenBy(u => u.Id)
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync();
@@ -53,24 +54,17 @@ namespace SportManagement.Repositories.Implements
         {
             await _context.Users.AddAsync(user);
             await _context.SaveChangesAsync();
+
         }
 
         public async Task UpdateAsync(Users user)
         {
-            _context.Users.Update(user);
+            if (_context.Entry(user).State == EntityState.Detached)
+                _context.Users.Attach(user).State = EntityState.Modified;
+
             await _context.SaveChangesAsync();
         }
 
-        public async Task DeleteAsync(Guid id)
-        {
-            var user = await GetByIdAsync(id);
-            if (user == null)
-                return;
-            user.Status = UserStatus.Deleted;
-            await _context.SaveChangesAsync();
-        }
-
-        // admin manage user
         public async Task<(IEnumerable<Users> Items, int TotalCount)> SearchAsync(string? keyword, UserStatus? status, string? roleName, int pageNumber, int pageSize)
         {
             ValidatePagination(ref pageNumber, ref pageSize);
@@ -100,33 +94,39 @@ namespace SportManagement.Repositories.Implements
             var totalCount = await query.CountAsync();
             var items = await query
                 .OrderByDescending(u => u.CreatedAt)
+                .ThenBy(u => u.Id)
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync();
 
             return (items, totalCount);
-
-
         }
 
-        // kiểm tra khi đăng ký tài khoản
         public async Task<bool> EmailExistsAsync(string email, Guid? excludeUserId)
         {
-            return await _context.Users.AnyAsync(u => u.Email == email && u.Status != UserStatus.Deleted && (excludeUserId == null || u.Id != excludeUserId));
-        }
-        public async Task<bool> PhoneExistsAsync(string phoneNumber, Guid? excludeUserId)
-        {
-            return await _context.Users.AnyAsync(u => u.PhoneNumber == phoneNumber && u.Status != UserStatus.Deleted && (excludeUserId == null || u.Id != excludeUserId)); // trong trường hợp chủ phone đổi name
+            return await _context.Users.AnyAsync(u =>
+                u.Email == email &&
+                (excludeUserId == null || u.Id != excludeUserId));
         }
 
-        // tìm user theo token mới và cũ => phát hiện người dùng token đã bị thay
+        public async Task<bool> PhoneExistsAsync(string phoneNumber, Guid? excludeUserId)
+        {
+            return await _context.Users.AnyAsync(u =>
+                u.PhoneNumber == phoneNumber &&
+                (excludeUserId == null || u.Id != excludeUserId));
+        }
+
+        // tìm user theo token mới và cũ => phát hiện token đã bị thay.
+        // Không lọc theo Status: AuthService kiểm tra Suspended/Rejected sau bước reuse và hết hạn
+        // (đúng thứ tự trong tài liệu); Pending owner được phép refresh.
         public async Task<Users?> GetByRefreshTokenHashAsync(string hash)
         {
             return await _context.Users
                 .Include(u => u.UserRoles)
                 .ThenInclude(ur => ur.Role)
                 .FirstOrDefaultAsync(u =>
-                    (u.RefreshTokenHash == hash || u.PreviousRefreshTokenHash == hash)
+                    (u.RefreshTokenHash == hash ||
+                     u.PreviousRefreshTokenHash == hash)
                     && u.Status != UserStatus.Deleted);
         }
 
@@ -135,15 +135,19 @@ namespace SportManagement.Repositories.Implements
         public async Task<bool> TryRotateRefreshTokenAsync(Guid userId, string oldHash, string newHash, DateTime expiresAt)
         {
             var affected = await _context.Users
-                .Where(u => u.Id == userId && u.RefreshTokenHash == oldHash)
+                .Where(u =>
+                    u.Id == userId &&
+                    u.RefreshTokenHash == oldHash &&
+                    (u.Status == UserStatus.Active || u.Status == UserStatus.Pending))
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(u => u.PreviousRefreshTokenHash, oldHash)
                     .SetProperty(u => u.RefreshTokenHash, newHash)
                     .SetProperty(u => u.RefreshTokenExpiresAt, expiresAt));
+
             return affected == 1;
         }
 
-        // reuse detected, lock account (Admin)
+        // Xóa refresh token (reuse bị phát hiện, đổi/reset mật khẩu...)
         public async Task RevokeRefreshTokensAsync(Guid userId)
         {
             await _context.Users
@@ -163,6 +167,50 @@ namespace SportManagement.Repositories.Implements
                     .SetProperty(u => u.RefreshTokenHash, (string?)null)
                     .SetProperty(u => u.PreviousRefreshTokenHash, (string?)null)
                     .SetProperty(u => u.RefreshTokenExpiresAt, (DateTime?)null));
+        }
+
+        // forgot password
+
+        public async Task SetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt)
+        {
+            await _context.Users
+                .Where(u => u.Id == userId && (u.Status == UserStatus.Active || u.Status == UserStatus.Pending))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.ResetCodeHash, codeHash)
+                    .SetProperty(u => u.ResetCodeExpiresAt, expiresAt)
+                    .SetProperty(u => u.ResetCodeAttempts, 0));
+        }
+
+        // Đặt trước một lượt nhập mã (atomic). Trả true nếu còn lượt và đã tính lượt này.
+        // Gọi TRƯỚC khi so mã để request song song không vượt quá maxAttempts.
+        public async Task<bool> TryReserveResetAttemptAsync(Guid userId, int maxAttempts)
+        {
+            var affected = await _context.Users
+                .Where(u => u.Id == userId
+                            && (u.Status == UserStatus.Active || u.Status == UserStatus.Pending)
+                            && u.ResetCodeHash != null
+                            && u.ResetCodeAttempts < maxAttempts)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.ResetCodeAttempts, u => u.ResetCodeAttempts + 1));
+
+            return affected == 1;
+        }
+
+        // Lượt hiện tại đã được tính ở TryReserveResetAttemptAsync nên dùng <= maxAttempts.
+        public async Task<bool> TryConsumeResetCodeAsync(Guid userId, string codeHash, DateTime nowUtc, int maxAttempts)
+        {
+            var affected = await _context.Users
+                .Where(u => u.Id == userId
+                            && (u.Status == UserStatus.Active || u.Status == UserStatus.Pending)
+                            && u.ResetCodeHash == codeHash
+                            && u.ResetCodeExpiresAt > nowUtc
+                            && u.ResetCodeAttempts <= maxAttempts)
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.ResetCodeHash, (string?)null)
+                    .SetProperty(u => u.ResetCodeExpiresAt, (DateTime?)null)
+                    .SetProperty(u => u.ResetCodeAttempts, 0));
+
+            return affected == 1;
         }
 
         private static void ValidatePagination(ref int pageNumber, ref int pageSize)

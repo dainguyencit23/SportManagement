@@ -1,3 +1,5 @@
+using FirebaseAdmin;
+using Google.Apis.Auth.OAuth2;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -10,6 +12,12 @@ using SportManagement.Services.Implements;
 using SportManagement.Services.Interfaces;
 using System.Text;
 var builder = WebApplication.CreateBuilder(args);
+FirebaseApp.Create(new AppOptions
+{
+    Credential = GoogleCredential.FromFile(
+        "sportmanagement-b87c4-firebase-adminsdk-fbsvc-0e3a25c96a.json"
+    )
+});
 
 builder.Services.AddDbContext<AppDbContext>(options =>
 options.UseSqlServer(builder.Configuration.GetConnectionString("DBConnection")));
@@ -32,10 +40,15 @@ builder.Services.AddScoped<IServiceRepository, ServiceRepository>();
 builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
 builder.Services.AddScoped<ITimeSlotRepository, TimeSlotRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 
 //Services
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IFavoriteService, FavoriteService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
+builder.Services.AddScoped<IEmailSender, LogEmailSender>();
+builder.Services.AddScoped<IUserService, UserService>();
 // SignalR
 builder.Services.AddSignalR();
 // Add services to the container.

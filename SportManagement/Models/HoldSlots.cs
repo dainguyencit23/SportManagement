@@ -25,7 +25,7 @@ namespace SportManagement.Models
         public virtual Fields? Field { get; set; }
         public virtual ICollection<HoldSlotDetail> TimeSlots { get; set; } = new List<HoldSlotDetail>();
         [Required]
-        public DateTime BookingDate { get; set; }
+        public DateOnly BookingDate { get; set; }
         [Required]
         public DateTime ExpiresAt { get; set; }
         [Required]

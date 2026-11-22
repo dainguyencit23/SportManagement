@@ -12,5 +12,7 @@ namespace SportManagement.Repositories.Interfaces
         Task AddAsync(Bookings booking);
         Task UpdateAsync(Bookings booking);
         Task DeleteAsync(Guid id);
+
+        Task<bool> HasUpcomingConfirmedBookingsByUserAsync(Guid userId, DateTime now);
     }
 }

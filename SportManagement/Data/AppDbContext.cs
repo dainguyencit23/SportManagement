@@ -67,7 +67,7 @@ public partial class AppDbContext : DbContext
         modelBuilder.Entity<Bookings>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
-            entity.Property(e => e.BookingDate).HasColumnType("datetime");
+            entity.Property(e => e.BookingDate).HasColumnType("date");
             entity.Property(e => e.CancelledAt).HasColumnType("datetime");
             entity.Property(e => e.CheckInCode).HasMaxLength(50);
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
@@ -212,7 +212,7 @@ public partial class AppDbContext : DbContext
         modelBuilder.Entity<HoldSlot>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
-            entity.Property(e => e.BookingDate).HasColumnType("datetime");
+            entity.Property(e => e.BookingDate).HasColumnType("date");
             entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.HasIndex(e => new { e.FieldId, e.BookingDate, e.Status, e.ExpiresAt });
