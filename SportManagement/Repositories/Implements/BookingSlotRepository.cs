@@ -23,7 +23,6 @@ namespace SportManagement.Repositories.Implements
                 .ToListAsync();
         }
 
-        public async Task<IEnumerable<Guid>> GetBookedSlotIdsAsync(Guid fieldId, DateTime bookingDate, IEnumerable<BookingStatus> statuses)
         {
             var statusValues = statuses.ToList();
 
