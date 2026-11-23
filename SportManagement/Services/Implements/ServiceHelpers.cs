@@ -6,8 +6,8 @@ namespace SportManagement.Services.Implements
 {
     internal static class PhoneRules
     {
-        public const int MaxLength = 20; 
-        private static readonly Regex Format = new(@"^\+?[0-9\s\-().]{8,20}$", RegexOptions.Compiled);
+        public const int MaxLength = 20;
+        private static readonly Regex Format = new(@"^(?=.*[0-9])\+?[0-9\s\-().]{8,20}$", RegexOptions.Compiled);
 
         public static bool IsValid(string phone)
         {

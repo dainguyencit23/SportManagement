@@ -47,8 +47,22 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IFavoriteService, FavoriteService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
-builder.Services.AddScoped<IEmailSender, LogEmailSender>();
 builder.Services.AddScoped<IUserService, UserService>();
+
+// Email configuration
+builder.Services.Configure<EmailOptions>(
+    builder.Configuration.GetSection("Email"));
+
+// Use SMTP in Development, LogEmailSender otherwise
+if (builder.Environment.IsDevelopment() &&
+    !string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
+{
+    builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+}
+else
+{
+    builder.Services.AddScoped<IEmailSender, LogEmailSender>();
+}
 // SignalR
 builder.Services.AddSignalR();
 // Add services to the container.

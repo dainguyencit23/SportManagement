@@ -13,8 +13,24 @@ namespace SportManagement.Services.Implements
 
         public Task SendAsync(string toEmail, string subject, string body)
         {
-            _logger.LogInformation("MOCK EMAIL to {To} | {Subject} | {Body}", toEmail, subject, body);
+            _logger.LogWarning(
+                "No email transport is configured: the email '{Subject}' to {Recipient} was NOT delivered.",
+                subject, EmailLogging.MaskRecipient(toEmail));
+
             return Task.CompletedTask;
+        }
+    }
+
+    internal static class EmailLogging
+    {
+        // "john.doe@gmail.com" -> "j***@gmail.com"
+        public static string MaskRecipient(string? email)
+        {
+            if (string.IsNullOrWhiteSpace(email))
+                return "***";
+
+            var at = email.IndexOf('@');
+            return at <= 0 ? "***" : email[0] + "***" + email.Substring(at);
         }
     }
 }

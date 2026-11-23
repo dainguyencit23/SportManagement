@@ -345,7 +345,9 @@ public partial class AppDbContext : DbContext
 
         modelBuilder.Entity<Users>(entity =>
         {
-            entity.HasIndex(e => e.PhoneNumber, "IX_Users").IsUnique();
+            entity.HasIndex(e => e.PhoneNumber, "IX_Users")
+                .IsUnique()
+                .HasFilter("[PhoneNumber] IS NOT NULL");
 
             entity.HasIndex(e => e.Email, "IX_Users_Email").IsUnique();
 

@@ -414,7 +414,8 @@ namespace SportManagement.Services.Implements
 
         private static bool IsAccountAllowed(Users user)
         {
-            return user.Status != UserStatus.Suspended &&
+            return user.Status != UserStatus.Pending &&
+                   user.Status != UserStatus.Suspended &&
                    user.Status != UserStatus.Rejected &&
                    user.Status != UserStatus.Inactive &&
                    user.Status != UserStatus.Deleted;
@@ -424,6 +425,8 @@ namespace SportManagement.Services.Implements
         {
             switch (user.Status)
             {
+                case UserStatus.Pending:
+                    throw new UnauthorizedAccessException("Your account is awaiting admin approval.");
                 case UserStatus.Suspended:
                     throw new UnauthorizedAccessException("Your account has been suspended.");
                 case UserStatus.Rejected:
