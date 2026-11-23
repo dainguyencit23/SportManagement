@@ -91,8 +91,8 @@ namespace SportManagement.Services.Implements
                 }
                 else
                 {
-                    PhoneRules.Validate(phone);
-
+                   PhoneRules.Validate(phone);
+                   phone = PhoneRules.Normalize(phone);
                     if (!string.Equals(phone, user.PhoneNumber, StringComparison.Ordinal) &&
                         await _userRepo.PhoneExistsAsync(phone, userId))
                         throw new InvalidOperationException("Phone number is already registered.");
@@ -223,7 +223,7 @@ namespace SportManagement.Services.Implements
             if (!PhoneRules.IsValid(value))
                 return false;
 
-            return !await _userRepo.PhoneExistsAsync(value, excludeUserId);
+           return !await _userRepo.PhoneExistsAsync(PhoneRules.Normalize(value), excludeUserId);
         }
 
         private async Task TryNotifyOwnerDecisionAsync(Guid userId, bool approved, string? reason)
