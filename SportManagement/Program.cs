@@ -6,19 +6,30 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SportManagement.Data;
 using SportManagement.Hubs;
+using SportManagement.Models;
 using SportManagement.Repositories.Implements;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Implements;
 using SportManagement.Services.Interfaces;
+using System.Security.Claims;
 using System.Text;
-var builder = WebApplication.CreateBuilder(args);
-FirebaseApp.Create(new AppOptions
-{
-    Credential = GoogleCredential.FromFile(
-        "sportmanagement-b87c4-firebase-adminsdk-fbsvc-0e3a25c96a.json"
-    )
-});
 
+var builder = WebApplication.CreateBuilder(args);
+
+var firebaseJson = builder.Configuration["Firebase:CredentialJson"];
+var firebasePath = builder.Configuration["Firebase:CredentialPath"];
+
+GoogleCredential firebaseCredential;
+if (!string.IsNullOrWhiteSpace(firebaseJson))
+    firebaseCredential = GoogleCredential.FromJson(firebaseJson);
+else if (!string.IsNullOrWhiteSpace(firebasePath) && File.Exists(firebasePath))
+    firebaseCredential = GoogleCredential.FromFile(firebasePath);
+else
+    throw new InvalidOperationException(
+        "Firebase credentials are not configured. Set Firebase:CredentialJson or Firebase:CredentialPath.");
+
+if (FirebaseApp.DefaultInstance == null)
+    FirebaseApp.Create(new AppOptions { Credential = firebaseCredential });
 builder.Services.AddDbContext<AppDbContext>(options =>
 options.UseSqlServer(builder.Configuration.GetConnectionString("DBConnection")));
 
@@ -53,16 +64,19 @@ builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.Configure<EmailOptions>(
     builder.Configuration.GetSection("Email"));
 
-// Use SMTP in Development, LogEmailSender otherwise
-if (builder.Environment.IsDevelopment() &&
-    !string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
 {
     builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
 }
-else
+else if (builder.Environment.IsDevelopment())
 {
     builder.Services.AddScoped<IEmailSender, LogEmailSender>();
 }
+else
+{
+    throw new InvalidOperationException("Email:Host must be configured outside Development.");
+}
+
 // SignalR
 builder.Services.AddSignalR();
 // Add services to the container.
@@ -126,6 +140,26 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             }
 
             return Task.CompletedTask;
+        },
+
+        OnTokenValidated = async context =>
+        {
+            var sub = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!Guid.TryParse(sub, out var userId))
+            {
+                context.Fail("Invalid token.");
+                return;
+            }
+
+            var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+            var status = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => (UserStatus?)u.Status)
+                .FirstOrDefaultAsync();
+
+            if (status != UserStatus.Active)
+                context.Fail("Account is not active.");
         }
     };
 });

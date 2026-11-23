@@ -53,8 +53,21 @@ namespace SportManagement.Repositories.Implements
         public async Task AddAsync(Users user)
         {
             await _context.Users.AddAsync(user);
-            await _context.SaveChangesAsync();
-
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                // Bỏ các entity Added bị lỗi để lần SaveChanges sau không insert lại.
+                foreach (var entry in _context.ChangeTracker.Entries()
+                             .Where(e => e.State == EntityState.Added)
+                             .ToList())
+                {
+                    entry.State = EntityState.Detached;
+                }
+                throw;
+            }
         }
 
         public async Task UpdateAsync(Users user)
@@ -171,15 +184,6 @@ namespace SportManagement.Repositories.Implements
 
         // forgot password
 
-        public async Task SetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt)
-        {
-            await _context.Users
-                .Where(u => u.Id == userId && (u.Status == UserStatus.Active || u.Status == UserStatus.Pending))
-                .ExecuteUpdateAsync(s => s
-                    .SetProperty(u => u.ResetCodeHash, codeHash)
-                    .SetProperty(u => u.ResetCodeExpiresAt, expiresAt)
-                    .SetProperty(u => u.ResetCodeAttempts, 0));
-        }
 
         // Đặt trước một lượt nhập mã (atomic). Trả true nếu còn lượt và đã tính lượt này.
         // Gọi TRƯỚC khi so mã để request song song không vượt quá maxAttempts.
@@ -212,7 +216,24 @@ namespace SportManagement.Repositories.Implements
 
             return affected == 1;
         }
+        // Chỉ ghi mã mới nếu chưa có mã, hoặc mã cũ đã qua thời gian cooldown.
+        // Một câu UPDATE có điều kiện nên request song song chỉ có 1 request thắng.
+        public async Task<bool> TrySetResetCodeAsync(
+            Guid userId, string codeHash, DateTime expiresAt, DateTime cooldownThreshold)
+        {
+            var affected = await _context.Users
+                .Where(u => u.Id == userId
+                            && (u.Status == UserStatus.Active || u.Status == UserStatus.Pending)
+                            && (u.ResetCodeHash == null
+                                || u.ResetCodeExpiresAt == null
+                                || u.ResetCodeExpiresAt <= cooldownThreshold))
+                .ExecuteUpdateAsync(s => s
+                    .SetProperty(u => u.ResetCodeHash, codeHash)
+                    .SetProperty(u => u.ResetCodeExpiresAt, expiresAt)
+                    .SetProperty(u => u.ResetCodeAttempts, 0));
 
+            return affected == 1;
+        }
         private static void ValidatePagination(ref int pageNumber, ref int pageSize)
         {
             if (pageNumber < 1)

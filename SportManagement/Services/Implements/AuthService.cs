@@ -227,19 +227,18 @@ namespace SportManagement.Services.Implements
             if (user == null || !IsAccountAllowed(user))
                 return;
 
-            // Chống spam: mã vừa gửi chưa quá ResetCodeCooldownSeconds thì không gửi mã mới.
-            // Người dùng vẫn thấy thông báo chung và dùng mã đã gửi trước đó.
-            if (user.ResetCodeHash != null && user.ResetCodeExpiresAt != null)
-            {
-                var sentAt = user.ResetCodeExpiresAt.Value.AddMinutes(-ResetCodeMinutes);
-                if (DateTime.UtcNow - sentAt < TimeSpan.FromSeconds(ResetCodeCooldownSeconds))
-                    return;
-            }
+            var now = DateTime.UtcNow;
+            var expiresAt = now.AddMinutes(ResetCodeMinutes);
+
+            // Mã cũ được phép thay khi nó đã gửi hơn ResetCodeCooldownSeconds giây.
+            // sentAt = expiresAt - ResetCodeMinutes  =>  cho phép khi expiresAt <= now + ResetCodeMinutes - cooldown
+            var cooldownThreshold = expiresAt.AddSeconds(-ResetCodeCooldownSeconds);
 
             var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
-            await _userRepo.SetResetCodeAsync(
-                user.Id, HashPasscode(user.Id, code), DateTime.UtcNow.AddMinutes(ResetCodeMinutes));
+            if (!await _userRepo.TrySetResetCodeAsync(
+                    user.Id, HashPasscode(user.Id, code), expiresAt, cooldownThreshold))
+                return; // đang trong cooldown, request khác đã gửi mã
 
             try
             {
@@ -336,6 +335,7 @@ namespace SportManagement.Services.Implements
             user.UpdatedAt = DateTime.UtcNow;
 
             ClearRefreshToken(user);
+            ClearResetCode(user);
 
             await _userRepo.UpdateAsync(user);
         }

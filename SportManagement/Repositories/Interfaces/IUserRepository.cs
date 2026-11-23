@@ -20,8 +20,8 @@ namespace SportManagement.Repositories.Interfaces
         Task RevokeRefreshTokensAsync(Guid userId);
         Task RevokeByTokenHashAsync(string hash);
 
-        Task SetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt);
         Task<bool> TryReserveResetAttemptAsync(Guid userId, int maxAttempts);
         Task<bool> TryConsumeResetCodeAsync(Guid userId, string codeHash, DateTime nowUtc, int maxAttempts);
+        Task<bool> TrySetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt, DateTime cooldownThreshold);
     }
 }
