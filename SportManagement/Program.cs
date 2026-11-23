@@ -19,19 +19,27 @@ var builder = WebApplication.CreateBuilder(args);
 var firebaseJson = builder.Configuration["Firebase:CredentialJson"];
 var firebasePath = builder.Configuration["Firebase:CredentialPath"];
 
-GoogleCredential firebaseCredential;
-if (!string.IsNullOrWhiteSpace(firebaseJson))
-    firebaseCredential = GoogleCredential.FromJson(firebaseJson);
-else if (!string.IsNullOrWhiteSpace(firebasePath) && File.Exists(firebasePath))
-    firebaseCredential = GoogleCredential.FromFile(firebasePath);
-else
-    throw new InvalidOperationException(
-        "Firebase credentials are not configured. Set Firebase:CredentialJson or Firebase:CredentialPath.");
+var firebaseJson = builder.Configuration["Firebase:CredentialJson"];
+var firebasePath = builder.Configuration["Firebase:CredentialPath"];
 
-if (FirebaseApp.DefaultInstance == null)
-    FirebaseApp.Create(new AppOptions { Credential = firebaseCredential });
-builder.Services.AddDbContext<AppDbContext>(options =>
-options.UseSqlServer(builder.Configuration.GetConnectionString("DBConnection")));
+GoogleCredential? firebaseCredential = null;
+
+if (!string.IsNullOrWhiteSpace(firebaseJson))
+{
+    firebaseCredential = GoogleCredential.FromJson(firebaseJson);
+}
+else if (!string.IsNullOrWhiteSpace(firebasePath) && File.Exists(firebasePath))
+{
+    firebaseCredential = GoogleCredential.FromFile(firebasePath);
+}
+
+if (firebaseCredential != null && FirebaseApp.DefaultInstance == null)
+{
+    FirebaseApp.Create(new AppOptions
+    {
+        Credential = firebaseCredential
+    });
+}
 
 // Add interface to use (có interface nào thì thêm đó)
 
