@@ -178,7 +178,7 @@ public partial class AppDbContext : DbContext
         modelBuilder.Entity<Notifications>(entity =>
         {
             entity.Property(e => e.Id).ValueGeneratedNever();
-            entity.Property(e => e.Title).HasMaxLength(50);
+            entity.Property(e => e.Title).HasMaxLength(150);
 
             entity.HasOne(d => d.Booking).WithMany(p => p.Notifications)
                 .HasForeignKey(d => d.BookingId)
@@ -312,7 +312,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.Id).ValueGeneratedNever();
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.Price).HasColumnType("decimal(15, 2)");
-            entity.Property(e => e.ServiceName).HasMaxLength(50);
+            entity.Property(e => e.ServiceName).HasMaxLength(150);
             entity.Property(e => e.Type).HasMaxLength(50);
         });
 
@@ -355,7 +355,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.CreatedAt).HasColumnType("datetime");
             entity.Property(e => e.Email).HasMaxLength(255);
             entity.Property(e => e.Name).HasMaxLength(255);
-            entity.Property(e => e.PhoneNumber).HasMaxLength(50);
+            entity.Property(e => e.PhoneNumber).HasMaxLength(20);
             entity.Property(e => e.UpdatedAt).HasColumnType("datetime");
         });
 
