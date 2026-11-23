@@ -73,8 +73,10 @@ namespace SportManagement.Services.Implements
 
             var phone = string.IsNullOrWhiteSpace(request.PhoneNumber) ? null : request.PhoneNumber.Trim();
             if (phone != null)
+            {
                 PhoneRules.Validate(phone);
-
+                phone = PhoneRules.Normalize(phone);
+            }
             if (request.Password != request.ConfirmPassword)
                 throw new ArgumentException("Password and confirm password do not match.");
 
