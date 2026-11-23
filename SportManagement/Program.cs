@@ -19,9 +19,6 @@ var builder = WebApplication.CreateBuilder(args);
 var firebaseJson = builder.Configuration["Firebase:CredentialJson"];
 var firebasePath = builder.Configuration["Firebase:CredentialPath"];
 
-var firebaseJson = builder.Configuration["Firebase:CredentialJson"];
-var firebasePath = builder.Configuration["Firebase:CredentialPath"];
-
 GoogleCredential? firebaseCredential = null;
 
 if (!string.IsNullOrWhiteSpace(firebaseJson))
