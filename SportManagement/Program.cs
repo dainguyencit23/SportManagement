@@ -1,18 +1,48 @@
+using FirebaseAdmin;
+using Google.Apis.Auth.OAuth2;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SportManagement.Data;
 using SportManagement.Hubs;
+using SportManagement.Models;
 using SportManagement.Repositories.Implements;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Implements;
 using SportManagement.Services.Interfaces;
+using System.Security.Claims;
 using System.Text;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddDbContext<AppDbContext>(options =>
-options.UseSqlServer(builder.Configuration.GetConnectionString("DBConnection")));
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString("DBConnection")
+    )
+);
+
+var firebaseJson = builder.Configuration["Firebase:CredentialJson"];
+var firebasePath = builder.Configuration["Firebase:CredentialPath"];
+
+GoogleCredential? firebaseCredential = null;
+
+if (!string.IsNullOrWhiteSpace(firebaseJson))
+{
+    firebaseCredential = GoogleCredential.FromJson(firebaseJson);
+}
+else if (!string.IsNullOrWhiteSpace(firebasePath) && File.Exists(firebasePath))
+{
+    firebaseCredential = GoogleCredential.FromFile(firebasePath);
+}
+
+if (firebaseCredential != null && FirebaseApp.DefaultInstance == null)
+{
+    FirebaseApp.Create(new AppOptions
+    {
+        Credential = firebaseCredential
+    });
+}
 
 // Add interface to use (có interface nào thì thêm đó)
 
@@ -32,10 +62,32 @@ builder.Services.AddScoped<IServiceRepository, ServiceRepository>();
 builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
 builder.Services.AddScoped<ITimeSlotRepository, TimeSlotRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
+builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 
 //Services
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IFavoriteService, FavoriteService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
+builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
+builder.Services.AddScoped<IUserService, UserService>();
+
+// Email configuration
+builder.Services.Configure<EmailOptions>(
+    builder.Configuration.GetSection("Email"));
+
+if (!string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
+{
+    builder.Services.AddScoped<IEmailSender, SmtpEmailSender>();
+}
+else if (builder.Environment.IsDevelopment())
+{
+    builder.Services.AddScoped<IEmailSender, LogEmailSender>();
+}
+else
+{
+    throw new InvalidOperationException("Email:Host must be configured outside Development.");
+}
+
 // SignalR
 builder.Services.AddSignalR();
 // Add services to the container.
@@ -99,6 +151,26 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             }
 
             return Task.CompletedTask;
+        },
+
+        OnTokenValidated = async context =>
+        {
+            var sub = context.Principal?.FindFirst(ClaimTypes.NameIdentifier)?.Value;
+            if (!Guid.TryParse(sub, out var userId))
+            {
+                context.Fail("Invalid token.");
+                return;
+            }
+
+            var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
+            var status = await db.Users
+                .AsNoTracking()
+                .Where(u => u.Id == userId)
+                .Select(u => (UserStatus?)u.Status)
+                .FirstOrDefaultAsync();
+
+            if (status != UserStatus.Active)
+                context.Fail("Account is not active.");
         }
     };
 });

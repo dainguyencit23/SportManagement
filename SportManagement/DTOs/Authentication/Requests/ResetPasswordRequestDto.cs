@@ -8,6 +8,7 @@ namespace SportManagement.DTOs.Authentication.Requests
         public string ResetToken { get; set; } = string.Empty;
 
         [Required]
+        [StringLength(128)]
         public string NewPassword { get; set; } = string.Empty;
     }
 }

@@ -36,7 +36,7 @@ namespace SportManagement.Repositories.Implements
                 .ToListAsync();
         }
 
-        public async Task<IEnumerable<HoldSlot>> GetActiveByFieldAndDateAsync(Guid fieldId, DateTime bookingDate, DateTime currentTime)
+        public async Task<IEnumerable<HoldSlot>> GetActiveByFieldAndDateAsync(Guid fieldId, DateOnly bookingDate, DateTime currentTime)
         {
             return await _context.HoldSlots
                 .Where(h => h.FieldId == fieldId && h.BookingDate == bookingDate && h.Status == HoldSlotStatus.Active && h.ExpiresAt > currentTime)
@@ -56,7 +56,7 @@ namespace SportManagement.Repositories.Implements
                 .ToListAsync();
         }
 
-        public async Task<bool> HasActiveHoldAsync(Guid fieldId, Guid timeSlotId, DateTime bookingDate, DateTime currentTime)
+        public async Task<bool> HasActiveHoldAsync(Guid fieldId, Guid timeSlotId, DateOnly bookingDate, DateTime currentTime)
         {
             return await _context.HoldSlotDetails
                 .AnyAsync(d => d.TimeSlotId == timeSlotId

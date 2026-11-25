@@ -1,4 +1,7 @@
-﻿namespace SportManagement.DTOs.Notifications.Responses
+﻿using SportManagement.Models;
+
+namespace SportManagement.DTOs.Notifications.Responses
+
 {
     public class NotificationDto
     {

@@ -122,6 +122,18 @@ namespace SportManagement.Repositories.Implements
             await _context.SaveChangesAsync();
         }
 
+        public async Task<bool> HasUpcomingConfirmedBookingsByUserAsync(Guid userId, DateTime now)
+        {
+            var today = DateOnly.FromDateTime(now);
+            var time = TimeOnly.FromDateTime(now);
+
+            return await _context.Bookings.AnyAsync(b =>
+                b.UserId == userId &&
+                b.Status == BookingStatus.Confirmed &&
+                (b.BookingDate > today ||
+                 (b.BookingDate == today && b.BookingSlots.Any(bs => bs.Slot.EndTime > time))));
+        }
+
         private static void ValidatePagination(int pageNumber, int pageSize)
         {
             if (pageNumber < 1)

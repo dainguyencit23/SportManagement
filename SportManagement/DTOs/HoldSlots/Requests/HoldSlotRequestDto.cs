@@ -7,7 +7,7 @@ namespace SportManagement.DTOs.HoldSlots.Requests
         [Required]
         public Guid FieldId { get; set; }
         [Required]
-        public DateTime BookingDate { get; set; }
+        public DateOnly BookingDate { get; set; }
         public List<Guid> TimeSlotIds { get; set; } = new();
     }
 }
