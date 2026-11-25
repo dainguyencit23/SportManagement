@@ -6,7 +6,7 @@ namespace SportManagement.DTOs.Bookings.Requests
     {
         [Required]
         public Guid FieldId { get; set; }
-        public DateTime? BookingDate { get; set; }
+        public DateOnly? BookingDate { get; set; }
         public List<Guid> TimeSlotIds { get; set; } = new();
         public List<Guid> ServiceIds { get; set; } = new();
     }

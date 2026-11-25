@@ -24,12 +24,12 @@ namespace SportManagement.Models
         public Guid FieldId { get; set; }
         [ForeignKey(nameof(FieldId))]
         public virtual Fields? Field { get; set; }
-        public DateTime? BookingDate { get; set; }
+        public DateOnly? BookingDate { get; set; }
         public double Price { get; set; } = 0.0;
         public double PriceDifference { get; set; } = 0.0;
         public int Score { get; set; }
         public RecoveryOptionStatus Status { get; set; } = RecoveryOptionStatus.Available;
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateOnly CreatedAt { get; set; } = DateTime.UtcNow;
         public virtual ICollection<RecoveryOptionSlots> RecoveryOptionSlots { get; set; } = new List<RecoveryOptionSlots>();
     }
 }

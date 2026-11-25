@@ -103,11 +103,15 @@ namespace SportManagement.Repositories.Implements
 
         public async Task<bool> HasUpcomingConfirmedBookingsAsync(Guid fieldId)
         {
-            var today = DateOnly.FromDateTime(DateTime.Today);
+            var now = DateTime.Now;
+            var today = DateOnly.FromDateTime(now);
+            var time = TimeOnly.FromDateTime(now);
             return await _context.Bookings.AnyAsync(b =>
                 b.FieldId == fieldId &&
                 b.Status == BookingStatus.Confirmed &&
-                b.BookingDate >= today);
+                (b.BookingDate > today ||
+                 (b.BookingDate == today &&
+                  b.BookingSlots.Any(bs => bs.Slot.EndTime > time))));
         }
 
         public async Task AddAsync(Fields field)

@@ -206,8 +206,10 @@ namespace SportManagement.Services.Implements
                 user.Id, oldHash, newHash, DateTime.UtcNow.AddDays(RefreshTokenDays));
 
             if (!rotated)
-                throw new UnauthorizedAccessException("Invalid refresh token.");
-
+            {
+                await _userRepo.RevokeRefreshTokensAsync(user.Id);
+                throw new UnauthorizedAccessException("Refresh token has already been used. Please log in again.");
+            }
             return BuildLoginResponse(user, newRefreshToken);
         }
 
