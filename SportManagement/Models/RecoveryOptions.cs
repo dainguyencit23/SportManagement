@@ -29,7 +29,7 @@ namespace SportManagement.Models
         public double PriceDifference { get; set; } = 0.0;
         public int Score { get; set; }
         public RecoveryOptionStatus Status { get; set; } = RecoveryOptionStatus.Available;
-        public DateOnly CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public virtual ICollection<RecoveryOptionSlots> RecoveryOptionSlots { get; set; } = new List<RecoveryOptionSlots>();
     }
 }
