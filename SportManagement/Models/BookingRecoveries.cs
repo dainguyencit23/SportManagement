@@ -24,8 +24,8 @@ namespace SportManagement.Models
         [ForeignKey(nameof(BookingId))]
         public virtual Bookings? Booking { get; set; }
         public string? Reason { get; set; }
-        public BookingRecoveryStatus Status { get; set; } = BookingRecoveryStatus.Pending;
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public BookingRecoveryStatus? Status { get; set; } = BookingRecoveryStatus.Pending;
+        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? ExpiresAt { get; set; }
         public DateTime? ResolvedAt { get; set; }
         public virtual ICollection<RecoveryOptions> RecoveryOptions { get; set; } = new List<RecoveryOptions>();

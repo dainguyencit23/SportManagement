@@ -30,10 +30,13 @@ namespace SportManagement.Models
         [ForeignKey(nameof(BookingId))]
         public virtual Bookings? Booking { get; set; }
         public virtual ICollection<Refund> Refunds { get; set; } = new List<Refund>();
-        public double Amount { get; set; }
+        [Column(TypeName = "decimal(15,2)")]
+        public decimal? Amount { get; set; }
         public PaymentMethod? PaymentMethod { get; set; }
-        public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
+        public PaymentStatus? Status { get; set; } = PaymentStatus.Pending;
+
+        [MaxLength(200)]
         public DateTime? PaidAt { get; set; }
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }
