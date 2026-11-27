@@ -52,7 +52,7 @@ namespace SportManagement.Models
         public Guid UserId { get; set; }
         [ForeignKey(nameof(UserId))]
         public virtual Users? User { get; set; }
-        public Guid BookingId { get; set; }
+        public Guid? BookingId { get; set; }
         [ForeignKey(nameof(BookingId))]
         public virtual Bookings? Booking { get; set; }
         public Guid? RecoveryId { get; set; }

@@ -11,7 +11,7 @@ namespace SportManagement.DTOs.Notifications.Responses
         public NotificationTypes Type { get; set; }
         public Guid? BookingId { get; set; }
         public Guid? RecoveryId { get; set; }
-        public bool IsRead { get; set; }
-        public DateTime CreatedAt { get; set; }
+        public bool? IsRead { get; set; }
+        public DateTime? CreatedAt { get; set; } = DateTime.Now;
     }
 }

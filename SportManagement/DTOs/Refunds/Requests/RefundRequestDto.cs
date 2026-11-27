@@ -7,7 +7,7 @@ namespace SportManagement.DTOs.Refunds.Requests
         [Required]
         public Guid PaymentId { get; set; }
         [Range(0, double.MaxValue)]
-        public double? Amount { get; set; }
+        public decimal? Amount { get; set; }
         public string? Reason { get; set; }
     }
 }

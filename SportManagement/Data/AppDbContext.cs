@@ -248,7 +248,8 @@ public partial class AppDbContext : DbContext
             {
                 e.SportCenterId,
                 e.FieldName
-            }).IsUnique();
+            }).IsUnique()
+            .HasFilter("[Status] <> 2");
 
             entity.HasOne(d => d.SportCenter)
                 .WithMany(p => p.Fields)

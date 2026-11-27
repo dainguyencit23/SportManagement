@@ -9,6 +9,6 @@ namespace SportManagement.DTOs.Fields
         public string FieldName { get; set; } = string.Empty;
         [Required(ErrorMessage = "Field type is required")]
         public string FieldType { get; set; } = string.Empty;
-        public double PricePerSlot { get; set; } = 0.0;
+        public decimal PricePerSlot { get; set; } = 0;
     }
 }

@@ -35,7 +35,6 @@ namespace SportManagement.Models
         public PaymentMethod? PaymentMethod { get; set; }
         public PaymentStatus? Status { get; set; } = PaymentStatus.Pending;
 
-        [MaxLength(200)]
         public DateTime? PaidAt { get; set; }
         public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
     }

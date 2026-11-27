@@ -2,9 +2,9 @@
 {
     public class RecoveryPriceDifferenceDto
     {
-        public decimal OriginalPrice { get; set; }
-        public decimal NewPrice { get; set; }
-        public decimal Difference { get; set; }
+        public double OriginalPrice { get; set; }
+        public double NewPrice { get; set; }
+        public double Difference { get; set; }
         public RecoveryAdjustmentType AdjustmentType { get; set; }
     }
 
