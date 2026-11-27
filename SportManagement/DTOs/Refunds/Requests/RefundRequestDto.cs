@@ -6,7 +6,9 @@ namespace SportManagement.DTOs.Refunds.Requests
     {
         [Required]
         public Guid PaymentId { get; set; }
-        [Range(0, double.MaxValue)]
+        [Range(typeof(decimal), "0", "9999999999999.99",
+            ParseLimitsInInvariantCulture = true,
+            ConvertValueInInvariantCulture = true)]
         public decimal? Amount { get; set; }
         public string? Reason { get; set; }
     }
