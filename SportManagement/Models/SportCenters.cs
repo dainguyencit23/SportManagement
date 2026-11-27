@@ -24,7 +24,7 @@ namespace SportManagement.Models
         [Required(ErrorMessage = "Address is required")]
         public string Address { get; set; } = string.Empty;
         public string? Description { get; set; }
-        public SportCenterStatus? Status { get; set; } = SportCenterStatus.Active;
+        public SportCenterStatus Status { get; set; } = SportCenterStatus.Active;
         public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
         public virtual ICollection<SportCenterImages> Images { get; set; } = new List<SportCenterImages>();
         public virtual ICollection<Fields> Fields { get; set; } = new List<Fields>();

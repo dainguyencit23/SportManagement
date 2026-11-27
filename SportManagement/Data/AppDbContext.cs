@@ -64,7 +64,7 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.CheckInCode).HasMaxLength(50);
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
             entity.Property(e => e.CancelledAt).HasColumnType("datetime");
 
             entity.HasIndex(e => new
@@ -97,7 +97,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
 
             entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
             entity.Property(e => e.ResolvedAt).HasColumnType("datetime");
@@ -198,7 +198,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
 
             entity.HasIndex(e => new
             {
@@ -242,7 +242,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
 
             entity.HasIndex(e => new
             {
@@ -276,7 +276,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
 
             entity.HasOne(d => d.Booking)
                 .WithMany(p => p.Notifications)
@@ -312,7 +312,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
 
             entity.Property(e => e.PaidAt).HasColumnType("datetime");
 
@@ -340,7 +340,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()")
+                .HasDefaultValueSql("getutcdate()")
                 .IsRequired();
 
             entity.Property(e => e.Status)
@@ -423,7 +423,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()")
+                .HasDefaultValueSql("getutcdate()")
                 .IsRequired();
 
             entity.Property(e => e.RefundedAt).HasColumnType("datetime");
@@ -464,7 +464,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
 
             entity.HasOne(d => d.Field)
                 .WithMany(p => p.RecoveryOptions)
@@ -500,7 +500,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
 
             entity.HasIndex(e => e.BookingId).IsUnique();
 
@@ -563,7 +563,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
 
             entity.HasIndex(e => e.ServiceName).IsUnique();
         });
@@ -591,7 +591,7 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
-                .HasDefaultValueSql("getdate()");
+                .HasDefaultValueSql("getutcdate()");
 
             entity.HasOne(d => d.Owner)
                 .WithMany(p => p.SportCenters)

@@ -27,7 +27,7 @@ namespace SportManagement.Models
         public DateOnly? BookingDate { get; set; }
         [Column(TypeName = "decimal(15,2)")]
         public decimal? TotalPrice { get; set; }
-        public BookingStatus? Status { get; set; } = BookingStatus.Pending;
+        public BookingStatus Status { get; set; } = BookingStatus.Pending;
         public string? CheckInCode { get; set; }
         public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? CancelledAt { get; set; }

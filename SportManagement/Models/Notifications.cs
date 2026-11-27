@@ -58,7 +58,7 @@ namespace SportManagement.Models
         public Guid? RecoveryId { get; set; }
         [ForeignKey(nameof(RecoveryId))]
         public virtual BookingRecoveries? Recovery { get; set; }
-        public bool? IsRead { get; set; } = false;
+        public bool IsRead { get; set; } = false;
         public NotificationStatus? Status { get; set; } = NotificationStatus.Pending;
         public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
     }

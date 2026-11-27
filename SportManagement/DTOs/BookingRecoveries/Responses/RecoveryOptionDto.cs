@@ -9,7 +9,7 @@
         public string SportCenterName { get; set; } = string.Empty;
         public DateOnly BookingDate { get; set; }
         public List<Guid> TimeSlotIds { get; set; } = new();
-        public double Price { get; set; }
-        public double Score { get; set; }
+        public decimal Price { get; set; }
+        public int Score { get; set; }
     }
 }

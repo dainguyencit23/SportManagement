@@ -19,7 +19,7 @@ namespace SportManagement.Models
         [ForeignKey(nameof(BookingId))]
         public virtual Bookings? Booking { get; set; }
         [Range(1, 5)]
-        public int? Rating { get; set; } = 5;
+        public int Rating { get; set; } = 5;
         public string? Comment { get; set; }
         public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
     }
