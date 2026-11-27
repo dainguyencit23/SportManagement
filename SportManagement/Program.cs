@@ -70,7 +70,10 @@ builder.Services.AddScoped<IFavoriteService, FavoriteService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
 builder.Services.AddScoped<IUserService, UserService>();
-
+builder.Services.AddScoped<ISportCenterService, SportCenterService>();
+builder.Services.AddScoped<IFieldService, FieldService>();
+builder.Services.AddScoped<IRefundService, RefundService>();
+builder.Services.AddScoped<IRecoveryService, RecoveryService>();
 // Email configuration
 builder.Services.Configure<EmailOptions>(
     builder.Configuration.GetSection("Email"));
