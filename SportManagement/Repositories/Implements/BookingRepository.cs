@@ -121,7 +121,24 @@ namespace SportManagement.Repositories.Implements
             _context.Bookings.Remove(booking);
             await _context.SaveChangesAsync();
         }
+        public async Task<List<Bookings>> GetUpcomingConfirmedWithDetailsAsync(Guid fieldId, DateTime now)
+        {
+            var today = DateOnly.FromDateTime(now);
+            var time = TimeOnly.FromDateTime(now);
 
+            return await _context.Bookings
+                .Include(b => b.Field).ThenInclude(f => f!.SportCenter)
+                .Include(b => b.BookingSlots).ThenInclude(bs => bs.Slot)
+                .Include(b => b.BookingServices)
+                .Where(b => b.FieldId == fieldId
+                         && b.Status == BookingStatus.Confirmed
+                         && b.BookingDate.HasValue
+                         && (b.BookingDate.Value > today
+                             || (b.BookingDate.Value == today
+                                 && b.BookingSlots.Any(bs => bs.Slot != null && bs.Slot.EndTime.HasValue && bs.Slot.EndTime.Value > time))))
+                .OrderBy(b => b.BookingDate)
+                .ToListAsync();
+        }
         public async Task<bool> HasUpcomingConfirmedBookingsByUserAsync(Guid userId, DateTime now)
         {
             var today = DateOnly.FromDateTime(now);

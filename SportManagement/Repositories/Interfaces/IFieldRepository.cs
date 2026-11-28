@@ -14,5 +14,7 @@ namespace SportManagement.Repositories.Interfaces
         Task AddAsync(Fields field);
         Task UpdateAsync(Fields field);
         Task DeleteAsync(Guid id);
+
+        Task<List<Fields>> GetRecoveryCandidatesAsync(string fieldType, DateOnly bookingDate, List<Guid> slotIds, Guid excludeFieldId, DateTime utcNow);
     }
 }

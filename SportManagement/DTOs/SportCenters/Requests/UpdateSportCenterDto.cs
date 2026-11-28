@@ -8,6 +8,6 @@ namespace SportManagement.DTOs.SportCenters
         public string CenterName { get; set; }
         [Required(ErrorMessage = "Address is required")]
         public string Address { get; set; }
-
+        public string? Description { get; set; } 
     }
 }

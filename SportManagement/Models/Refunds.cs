@@ -20,7 +20,7 @@ namespace SportManagement.Models
         [ForeignKey(nameof(PaymentId))]
         public virtual Payments? Payment { get; set; }
         [Required]
-        public double Amount { get; set; }
+        public decimal Amount { get; set; }
 
         [StringLength(500)]
         public string? Reason { get; set; }

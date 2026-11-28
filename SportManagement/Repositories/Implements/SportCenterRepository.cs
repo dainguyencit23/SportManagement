@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
@@ -91,24 +91,6 @@ namespace SportManagement.Repositories.Implements
         }
 
         // admin
-        public async Task<IEnumerable<SportCenterListItem>> GetByAdminAsync()
-        {
-            var query = _context.SportCenters
-                .AsNoTracking()
-                .Where(sc => sc.Status != SportCenterStatus.Inactive)
-                .OrderByDescending(sc => sc.CreatedAt);
-
-            return await ToListItems(query).ToListAsync();
-        }
-        public async Task<IEnumerable<SportCenterListItem>> GetTrashByAdminAsync()
-        {
-            var query = _context.SportCenters
-                .AsNoTracking()
-                .Where(sc => sc.Status == SportCenterStatus.Inactive)
-                .OrderByDescending(sc => sc.CreatedAt);
-
-            return await ToListItems(query).ToListAsync();
-        }
         public async Task<(IEnumerable<SportCenters> Items, int TotalCount)> SearchForAdminAsync(string? keyword, SportCenterStatus? status, int pageNumber, int pageSize)
         {
             ValidatePagination(ref pageNumber, ref pageSize);
@@ -154,7 +136,17 @@ namespace SportManagement.Repositories.Implements
 
         public async Task UpdateAsync(SportCenters center)
         {
-            _context.SportCenters.Update(center);
+            var existingCenter = await _context.SportCenters.FirstOrDefaultAsync(sc => sc.Id == center.Id);
+
+            if (existingCenter == null)
+                throw new KeyNotFoundException("Sport center not found.");
+
+            existingCenter.CenterName = center.CenterName;
+            existingCenter.Address = center.Address;
+            existingCenter.Description = center.Description;
+
+            // Không cập nhật OwnerId, Status, CreatedAt.
+
             await _context.SaveChangesAsync();
         }
 
@@ -168,6 +160,9 @@ namespace SportManagement.Repositories.Implements
                     sc.Status != SportCenterStatus.Suspended);
 
             if (center == null)
+                return false;
+
+            if (await HasUpcomingConfirmedBookingsAsync(id))
                 return false;
 
             center.Status = SportCenterStatus.Inactive;
@@ -195,50 +190,11 @@ namespace SportManagement.Repositories.Implements
             return true;
         }
 
-        // owner closed field
-        public async Task<bool> CloseAsync(Guid id, Guid ownerId)
-        {
-            var sportCenter = await _context.SportCenters
-                .FirstOrDefaultAsync(sc =>
-                    sc.Id == id &&
-                    sc.OwnerId == ownerId &&
-                    sc.Status == SportCenterStatus.Active);
-
-            if (sportCenter == null)
-                return false;
-
-            sportCenter.Status = SportCenterStatus.Closed;
-
-            await _context.SaveChangesAsync();
-
-            return true;
-        }
-
-        // owner gỡ bỏ closed
-        public async Task<bool> ReactivateAsync(Guid id, Guid ownerId)
-        {
-            var sportCenter = await _context.SportCenters
-                .FirstOrDefaultAsync(sc =>
-                    sc.Id == id &&
-                    sc.OwnerId == ownerId &&
-                    sc.Status == SportCenterStatus.Closed);
-
-            if (sportCenter == null)
-                return false;
-
-            sportCenter.Status = SportCenterStatus.Active;
-
-            await _context.SaveChangesAsync();
-
-            return true;
-        }
-
         // images
 
         public async Task<SportCenterImages?> GetImageAsync(Guid imageId, Guid sportCenterId)
         {
-            return await _context.SportCenterImages
-                .FirstOrDefaultAsync(i => i.Id == imageId && i.SportCenterId == sportCenterId);
+            return await _context.SportCenterImages.FirstOrDefaultAsync(i => i.Id == imageId && i.SportCenterId == sportCenterId);
         }
 
         public async Task AddImageAsync(SportCenterImages image)
@@ -247,13 +203,106 @@ namespace SportManagement.Repositories.Implements
             await _context.SaveChangesAsync();
         }
 
-        public async Task DeleteImageAsync(Guid imageId)
+        public async Task<bool> DeleteImageAsync(Guid imageId, Guid sportCenterId)
         {
-            var image = await _context.SportCenterImages.FindAsync(imageId);
+            var image = await _context.SportCenterImages.FirstOrDefaultAsync(i => i.Id == imageId && i.SportCenterId == sportCenterId);
+
             if (image == null)
-                return;
+                return false;
+
             _context.SportCenterImages.Remove(image);
             await _context.SaveChangesAsync();
+
+            return true;
+        }
+
+        public async Task<(double? Average, int Count)> GetRatingAsync(Guid sportCenterId)
+        {
+            var stats = await _context.Reviews
+                .AsNoTracking()
+                .Where(r => r.SportCenterId == sportCenterId)
+                .GroupBy(r => r.SportCenterId)
+                .Select(g => new
+                {
+                    Average = (double?)g.Average(r => r.Rating),
+                    Count = g.Count()
+                })
+                .FirstOrDefaultAsync();
+
+            return stats == null ? (null, 0) : (stats.Average, stats.Count);
+        }
+        public async Task<bool> HasUpcomingConfirmedBookingsAsync(Guid sportCenterId)
+        {
+            var now = DateTime.Now;
+            var today = DateOnly.FromDateTime(now);
+            var nowTime = TimeOnly.FromDateTime(now);
+
+            return await _context.Bookings
+                .AsNoTracking()
+                .AnyAsync(b =>
+                    b.Field != null &&
+                    b.Field.SportCenterId == sportCenterId &&
+                    b.Status == BookingStatus.Confirmed &&
+                    b.BookingDate.HasValue &&
+                    (
+                        b.BookingDate.Value > today ||
+                        (
+                            b.BookingDate.Value == today &&
+                            b.BookingSlots.Any(bs =>
+                                bs.Slot != null &&
+                                bs.Slot.EndTime.HasValue &&
+                                bs.Slot.EndTime.Value > nowTime)
+                        )
+                    ));
+        }
+
+        public async Task<IReadOnlyList<Guid>?> SuspendAsync(Guid id, string reason)
+        {
+            await using var tx = await _context.Database.BeginTransactionAsync();
+
+            var center = await _context.SportCenters.FirstOrDefaultAsync(sc => sc.Id == id && sc.Status == SportCenterStatus.Active);
+            if (center == null) return null;
+
+            center.Status = SportCenterStatus.Suspended;
+
+            var now = DateTime.Now;
+            var today = DateOnly.FromDateTime(now);
+            var nowTime = TimeOnly.FromDateTime(now);
+
+            var bookings = await _context.Bookings
+                .Where(b => b.Field != null && b.Field.SportCenterId == id
+                         && b.Status == BookingStatus.Confirmed
+                         && b.BookingDate.HasValue
+                         && (b.BookingDate.Value > today
+                             || (b.BookingDate.Value == today
+                                 && b.BookingSlots.Any(bs => bs.Slot != null && bs.Slot.EndTime.HasValue
+                                                          && bs.Slot.EndTime.Value > nowTime))))
+                .ToListAsync();
+
+            var ids = bookings.Select(b => b.Id).ToList();
+            foreach (var b in bookings)
+            {
+                b.Status = BookingStatus.Cancelled;
+                b.CancelledAt = DateTime.UtcNow;
+                b.CancellationReason = reason;
+            }
+
+            var recoveries = await _context.BookingRecoveries
+                 .Where(r => ids.Contains(r.BookingId) &&
+                     (r.Status == BookingRecoveryStatus.Pending ||
+                      r.Status == BookingRecoveryStatus.OptionsAvailable ||
+                      r.Status == BookingRecoveryStatus.AwaitingUserConfirmation))
+                 .ToListAsync();
+
+            foreach (var r in recoveries)
+            {
+                r.Status = BookingRecoveryStatus.Expired;
+                r.ResolvedAt = DateTime.UtcNow;
+            }
+
+            await _context.SaveChangesAsync();
+            await tx.CommitAsync();
+            return ids;
         }
         private static void ValidatePagination(ref int pageNumber, ref int pageSize)
         {

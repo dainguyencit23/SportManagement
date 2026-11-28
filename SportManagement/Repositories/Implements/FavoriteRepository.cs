@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
@@ -78,7 +78,7 @@ namespace SportManagement.Repositories.Implements
                 f.SportCenter!.Reviews.Count(),
                 f.SportCenter!.Fields
                     .Where(x => x.Status == FieldStatus.Active)
-                    .Min(x => (double?)x.PricePerSlot)));
+                    .Min(x => (decimal?)x.PricePerSlot)));
         }
     }
 }

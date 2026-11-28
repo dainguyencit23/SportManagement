@@ -7,7 +7,7 @@ namespace SportManagement.DTOs.BookingServices.Responses
         public Guid ServiceId { get; set; }
         public string ServiceName { get; set; } = string.Empty;
         public int Quantity { get; set; }
-        public double Price { get; set; }
+        public decimal Price { get; set; }
     }
 }
 

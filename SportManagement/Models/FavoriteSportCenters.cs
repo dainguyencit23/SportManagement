@@ -15,6 +15,6 @@ namespace SportManagement.Models
         public Guid SportCenterId { get; set; }
         [ForeignKey(nameof(SportCenterId))]
         public virtual SportCenters? SportCenter { get; set; }
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }
