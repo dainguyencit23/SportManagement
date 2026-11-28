@@ -19,16 +19,23 @@ namespace SportManagement.Repositories.Implements
             return await _context.BookingSlots
                 .Where(bs => bs.BookingId == bookingId)
                 .Include(bs => bs.Slot)
+                .OrderBy(bs => bs.Slot!.StartTime)
+                .ThenBy(bs => bs.SlotId)
                 .AsNoTracking()
                 .ToListAsync();
         }
-        public async Task<IEnumerable<Guid>> GetBookedSlotIdsAsync(Guid fieldId, DateOnly bookingDate, IEnumerable<BookingStatus> statuses)
+        public async Task<IEnumerable<Guid>> GetBookedSlotIdsAsync(Guid fieldId, DateOnly bookingDate, IEnumerable<BookingStatus> statuses, Guid? excludedBookingId = null)
         {
             var statusValues = statuses.ToList();
 
             return await _context.BookingSlots
-                .Where(bs => bs.Booking != null && bs.Booking.FieldId == fieldId && bs.Booking.BookingDate == bookingDate && statusValues.Contains(bs.Booking.Status))
+                .Where(bs => bs.Booking != null
+                    && bs.Booking.FieldId == fieldId
+                    && bs.Booking.BookingDate == bookingDate
+                    && statusValues.Contains(bs.Booking.Status)
+                    && (!excludedBookingId.HasValue || bs.BookingId != excludedBookingId.Value))
                 .Select(bs => bs.SlotId)
+                .Distinct()
                 .ToListAsync();
         }
 
@@ -59,7 +66,15 @@ namespace SportManagement.Repositories.Implements
                 return;
 
             _context.BookingSlots.Remove(bookingSlot);
-            await _context.SaveChangesAsync();
+            try
+            {
+                await _context.SaveChangesAsync();
+            }
+            catch
+            {
+                _context.Entry(bookingSlot).State = EntityState.Unchanged;
+                throw;
+            }
         }
     }
 }

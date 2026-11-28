@@ -20,6 +20,19 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(s => s.Id == id);
         }
 
+        // ADDED: Bulk-load matching services, including inactive ones, without tracking.
+        public async Task<IEnumerable<ServiceEntity>> GetByIdsAsync(IEnumerable<Guid> ids)
+        {
+            var serviceIds = ids.Distinct().ToList();
+            if (serviceIds.Count == 0)
+                return Array.Empty<ServiceEntity>();
+
+            return await _context.Services
+                .Where(service => serviceIds.Contains(service.Id))
+                .AsNoTracking()
+                .ToListAsync();
+        }
+
         public async Task<(IEnumerable<ServiceEntity> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize)
         {
             ValidatePagination(ref pageNumber, ref pageSize);

@@ -5,6 +5,7 @@ namespace SportManagement.Repositories.Interfaces
     public interface IFieldRepository
     {
         Task<Fields?> GetByIdAsync(Guid id);
+        Task<Fields?> GetByIdWithCenterNoTrackingAsync(Guid id);
         Task<Fields?> GetByIdAndOwnerAsync(Guid id, Guid ownerId);
         Task<IEnumerable<Fields>> GetByCenterAsync(Guid sportCenterId);
         Task<(IEnumerable<Fields> Items, int TotalCount)> GetActiveBySportCenterIdAsync(Guid sportCenterId, int pageNumber, int pageSize, string? fieldType = null);

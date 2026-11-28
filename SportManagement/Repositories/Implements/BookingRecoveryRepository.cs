@@ -28,6 +28,15 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync();
         }
 
+        // ADDED: Load an option with its parent recovery to verify booking ownership without tracking.
+        public async Task<RecoveryOptions?> GetOptionByIdNoTrackingAsync(Guid optionId)
+        {
+            return await _context.RecoveryOptions
+                .Include(option => option.Recovery)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(option => option.Id == optionId);
+        }
+
         public async Task<bool> HasActiveRecoveryAsync(Guid bookingId)
         {
             return await _context.BookingRecoveries
