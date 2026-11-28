@@ -28,4 +28,8 @@
     <PackageReference Include="MailKit" Version="4.17.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Folder Include="Task\" />
+  </ItemGroup>
+
 </Project>
