@@ -60,7 +60,9 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.TotalPrice)
                 .HasColumnType("decimal(15, 2)")
                 .HasDefaultValue(0m);
-            entity.Property(e => e.Status).HasDefaultValue(BookingStatus.Pending);
+            entity.Property(e => e.Status)
+                .HasDefaultValue(BookingStatus.Pending)
+                .HasSentinel(BookingStatus.Pending);
             entity.Property(e => e.CheckInCode).HasMaxLength(50);
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
@@ -587,7 +589,9 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.Description).HasColumnType("nvarchar(max)");
 
-            entity.Property(e => e.Status).HasDefaultValue(SportCenterStatus.Active);
+            entity.Property(e => e.Status)
+                .HasDefaultValue(SportCenterStatus.Active)
+                .HasSentinel(SportCenterStatus.Active);
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
