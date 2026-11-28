@@ -15,7 +15,8 @@ namespace SportManagement.Models
         public Guid ServiceId { get; set; }
         [ForeignKey(nameof(ServiceId))]
         public virtual Services? Service { get; set; }
-        public int Quantity { get; set; } = 1;
-        public double Price { get; set; } = 0.0;
+        public int? Quantity { get; set; } = 1;
+        [Column(TypeName = "decimal(15,2)")]
+        public decimal? Price { get; set; } = 0;
     }
 }

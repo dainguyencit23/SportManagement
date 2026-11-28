@@ -1,4 +1,4 @@
-﻿using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using SportManagement.DTOs.Authentication;
@@ -327,9 +327,8 @@ namespace SportManagement.Services.Implements
             if (string.IsNullOrWhiteSpace(oldPassword) || string.IsNullOrWhiteSpace(newPassword))
                 throw new ArgumentException("Current password and new password are required.");
 
-            var user = await _userRepo.GetByIdAsync(userId)
-                       ?? throw new KeyNotFoundException("User not found.");
-
+            var user = await _userRepo.GetByIdAsync(userId) ?? throw new KeyNotFoundException("User not found.");
+            EnsureAccountAllowed(user);
             if (!VerifyPassword(user, user.PasswordHash, oldPassword))
                 throw new ArgumentException("Current password is incorrect.");
 
@@ -418,17 +417,15 @@ namespace SportManagement.Services.Implements
 
         private static bool IsAccountAllowed(Users user)
         {
-            return user.Status != UserStatus.Pending &&
-                   user.Status != UserStatus.Suspended &&
-                   user.Status != UserStatus.Rejected &&
-                   user.Status != UserStatus.Inactive &&
-                   user.Status != UserStatus.Deleted;
+            return user.Status == UserStatus.Active;
         }
 
         private static void EnsureAccountAllowed(Users user)
         {
             switch (user.Status)
             {
+                case UserStatus.Active:
+                    return;
                 case UserStatus.Pending:
                     throw new UnauthorizedAccessException("Your account is awaiting admin approval.");
                 case UserStatus.Suspended:
@@ -438,6 +435,8 @@ namespace SportManagement.Services.Implements
                 case UserStatus.Inactive:
                 case UserStatus.Deleted:
                     throw new UnauthorizedAccessException("This account has been deleted.");
+                default:
+                    throw new UnauthorizedAccessException("Your account status is invalid.");
             }
         }
 

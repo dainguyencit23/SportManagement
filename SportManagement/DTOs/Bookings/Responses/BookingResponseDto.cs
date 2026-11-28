@@ -8,7 +8,7 @@ namespace SportManagement.DTOs.Bookings.Responses
         public Guid UserId { get; set; }
         public Guid FieldId { get; set; }
         public DateOnly? BookingDate { get; set; }
-        public double TotalPrice { get; set; }
+        public decimal TotalPrice { get; set; }
         public BookingStatus Status { get; set; }
         public string? CheckInCode { get; set; }
         public DateTime CreatedAt { get; set; }

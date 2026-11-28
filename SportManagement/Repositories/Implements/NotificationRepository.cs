@@ -31,7 +31,7 @@ namespace SportManagement.Repositories.Implements
                 .AsNoTracking();
 
             var totalCount = await query.CountAsync();
-            var unreadCount = await query.CountAsync(notification => !notification.IsRead);
+            var unreadCount = await query.CountAsync(notification => notification.IsRead != true);
             var items = await query
                 .Include(notification => notification.Booking)
                 .OrderByDescending(notification => notification.CreatedAt)
@@ -47,7 +47,7 @@ namespace SportManagement.Repositories.Implements
             return await _context.Notifications
                 .CountAsync(notification =>
                     notification.UserId == userId &&
-                    !notification.IsRead);
+                    notification.IsRead != true);
         }
 
         public async Task AddAsync(Notifications notification)
@@ -71,7 +71,7 @@ namespace SportManagement.Repositories.Implements
 
             if (notification == null)
                 return false;
-            if (!notification.IsRead)
+            if (notification.IsRead != true)
             {
                 notification.IsRead = true;
                 await _context.SaveChangesAsync();
@@ -85,7 +85,7 @@ namespace SportManagement.Repositories.Implements
             var notifications = await _context.Notifications
                 .Where(notification =>
                     notification.UserId == userId &&
-                    !notification.IsRead)
+                    notification.IsRead != true)
                 .ToListAsync();
 
             foreach (var notification in notifications)

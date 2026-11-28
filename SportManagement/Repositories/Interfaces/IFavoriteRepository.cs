@@ -1,4 +1,4 @@
-﻿using SportManagement.Models;
+using SportManagement.Models;
 
 namespace SportManagement.Repositories.Interfaces
 {
@@ -20,6 +20,6 @@ namespace SportManagement.Repositories.Interfaces
         string? ImageUrl,
         double? AverageRating,
         int ReviewCount,
-        double? MinPricePerSlot);
+        decimal? MinPricePerSlot);
 }
 

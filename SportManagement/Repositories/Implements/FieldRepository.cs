@@ -136,6 +136,26 @@ namespace SportManagement.Repositories.Implements
             await _context.SaveChangesAsync();
         }
 
+        public async Task<List<Fields>> GetRecoveryCandidatesAsync(
+    string fieldType, DateOnly bookingDate, List<Guid> slotIds, Guid excludeFieldId, DateTime utcNow)
+        {
+            return await _context.Fields
+                .AsNoTracking()
+                .Include(f => f.SportCenter)
+                .Where(f => f.Id != excludeFieldId
+                         && f.Status == FieldStatus.Active
+                         && f.SportCenter!.Status == SportCenterStatus.Active
+                         && f.FieldType == fieldType
+                         && !f.Bookings.Any(b => b.BookingDate == bookingDate
+                                && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
+                                && b.BookingSlots.Any(bs => slotIds.Contains(bs.SlotId)))
+                         && !f.HoldSlots.Any(h => h.BookingDate == bookingDate
+                                && h.Status == HoldSlotStatus.Active
+                                && h.ExpiresAt > utcNow
+                                && h.TimeSlots.Any(d => slotIds.Contains(d.TimeSlotId))))
+                .ToListAsync();
+        }
+
         private static void ValidatePagination(ref int pageNumber, ref int pageSize)
         {
             if (pageNumber < 1)

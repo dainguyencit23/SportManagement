@@ -23,8 +23,8 @@ namespace SportManagement.Models
         public string? PhoneNumber { get; set; }
         public string? PasswordHash { get; set; }
         public string? AvatarUrl { get; set; }
-        public UserStatus Status { get; set; } = UserStatus.Active;
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public UserStatus? Status { get; set; } = UserStatus.Active;
+        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? UpdatedAt { get; set; }
         public string? RefreshTokenHash { get; set; }
         public DateTime? RefreshTokenExpiresAt { get; set; }
@@ -32,7 +32,7 @@ namespace SportManagement.Models
         public string? ResetCodeHash { get; set; }
         public DateTime? ResetCodeExpiresAt { get; set; }
         [Required]
-        public int ResetCodeAttempts { get; set; } = 0;
+        public int? ResetCodeAttempts { get; set; } = 0;
         public virtual ICollection<UserRoles> UserRoles { get; set; } = new List<UserRoles>();
         public virtual ICollection<SportCenters> SportCenters { get; set; } = new List<SportCenters>();
         public virtual ICollection<Bookings> Bookings { get; set; } = new List<Bookings>();

@@ -8,7 +8,7 @@
         public string? Description { get; set; }
         public int Status { get; set; }
         public string? ImageUrl { get; set; }
-        public double? MinPricePerSlot { get; set; }
+        public decimal? MinPricePerSlot { get; set; }
         public double? AverageRating { get; set; }
         public int ReviewCount { get; set; }
     }

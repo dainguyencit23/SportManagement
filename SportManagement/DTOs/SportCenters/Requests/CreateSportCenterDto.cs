@@ -10,7 +10,6 @@ namespace SportManagement.DTOs.SportCenters
         [Required(ErrorMessage = "Address is required")]
         public string Address { get; set; }
         public string? Description { get; set; }
-        public SportCenterStatus Status { get; set; } = SportCenterStatus.Active;
 
     }
 }

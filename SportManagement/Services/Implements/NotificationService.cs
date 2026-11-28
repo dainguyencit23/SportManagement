@@ -392,7 +392,7 @@ namespace SportManagement.Services.Implements
         }
 
         private async Task NotifyRecoveryAsync(
-            Guid recoveryId,NotificationTypes type,string title,string message)
+            Guid recoveryId, NotificationTypes type, string title, string message)
         {
             ValidateId(recoveryId, nameof(recoveryId), "RecoveryId");
             var recovery = await _bookingRecoveryRepository.GetByIdAsync(recoveryId)
@@ -415,7 +415,7 @@ namespace SportManagement.Services.Implements
         public async Task NotifySportCenterSuspendedAsync(Guid sportCenterId)
         {
             ValidateId(sportCenterId, nameof(sportCenterId), "SportCenterId");
-            var sportCenter = await _sportCenterRepository.GetByIdAsync(sportCenterId)
+            var sportCenter = await _sportCenterRepository.GetByIdForAdminAsync(sportCenterId)
                 ?? throw new KeyNotFoundException($"Sport center '{sportCenterId}' was not found.");
 
             await CreateAsync(new CreateNotificationDto
@@ -424,6 +424,20 @@ namespace SportManagement.Services.Implements
                 Title = "Sport center suspended",
                 Message = $"Your sport center '{sportCenter.CenterName}' has been suspended.",
                 Type = NotificationTypes.SportCenterSuspended
+            });
+        }
+        public async Task NotifySportCenterReactivatedAsync(Guid sportCenterId)
+        {
+            ValidateId(sportCenterId, nameof(sportCenterId), "SportCenterId");
+            var sportCenter = await _sportCenterRepository.GetByIdForAdminAsync(sportCenterId)
+                ?? throw new KeyNotFoundException($"Sport center '{sportCenterId}' was not found.");
+
+            await CreateAsync(new CreateNotificationDto
+            {
+                UserId = sportCenter.OwnerId,
+                Title = "Sport center reactivated",
+                Message = $"Your sport center '{sportCenter.CenterName}' has been reactivated.",
+                Type = NotificationTypes.SportCenterReactivated
             });
         }
 

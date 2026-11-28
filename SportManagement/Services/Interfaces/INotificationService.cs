@@ -32,6 +32,7 @@ namespace SportManagement.Services.Interfaces
         Task NotifyRecoveryRejectedAsync(Guid recoveryId);
         Task NotifyRecoveryExpiredAsync(Guid recoveryId);
         Task NotifySportCenterSuspendedAsync(Guid sportCenterId);
+        Task NotifySportCenterReactivatedAsync(Guid sportCenterId);
         Task NotifyBookingsCancelledBySuspensionAsync(IEnumerable<Guid> bookingIds);
         Task NotifyOwnerApprovedAsync(Guid userId);
         Task NotifyOwnerRejectedAsync(Guid userId, string rejectionReason);

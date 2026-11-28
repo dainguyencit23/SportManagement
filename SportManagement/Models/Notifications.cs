@@ -18,7 +18,7 @@ namespace SportManagement.Models
         BookingCancelled = 4,
         BookingCompleted = 5,
         BookingNoShow = 6,
-        
+
         PaymentSucceeded = 7,
         PaymentFailed = 8,
         RefundProcessed = 9,
@@ -32,7 +32,9 @@ namespace SportManagement.Models
 
         RegistrationSucceeded = 16,
         SportCenterSuspended = 17,
-        
+        SportCenterReactivated = 21,
+
+
         OwnerApproved = 18,
         OwnerRejected = 19,
         BookingsCancelledBySuspension = 20
@@ -57,7 +59,7 @@ namespace SportManagement.Models
         [ForeignKey(nameof(RecoveryId))]
         public virtual BookingRecoveries? Recovery { get; set; }
         public bool IsRead { get; set; } = false;
-        public NotificationStatus Status { get; set; } = NotificationStatus.Pending;
-        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public NotificationStatus? Status { get; set; } = NotificationStatus.Pending;
+        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }
