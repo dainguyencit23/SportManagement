@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
@@ -287,7 +287,13 @@ namespace SportManagement.Repositories.Implements
                 b.CancellationReason = reason;
             }
 
-            var recoveries = await _context.BookingRecoveries.Where(r => ids.Contains(r.BookingId) && r.Status == BookingRecoveryStatus.OptionsAvailable).ToListAsync();
+            var recoveries = await _context.BookingRecoveries
+                 .Where(r => ids.Contains(r.BookingId) &&
+                     (r.Status == BookingRecoveryStatus.Pending ||
+                      r.Status == BookingRecoveryStatus.OptionsAvailable ||
+                      r.Status == BookingRecoveryStatus.AwaitingUserConfirmation))
+                 .ToListAsync();
+
             foreach (var r in recoveries)
             {
                 r.Status = BookingRecoveryStatus.Expired;
