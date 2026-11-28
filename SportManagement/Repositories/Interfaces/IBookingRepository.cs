@@ -5,6 +5,7 @@ namespace SportManagement.Repositories.Interfaces
     public interface IBookingRepository
     {
         Task<Bookings?> GetByIdAsync(Guid id);
+        Task<Bookings?> GetByIdWithBookingSlotsNoTrackingAsync(Guid id);
         Task<(IEnumerable<Bookings> Items, int TotalCount)> GetByUserIdAsync(Guid userId, int pageNumber, int pageSize);
         Task<IEnumerable<Bookings>> GetByFieldAndDateAsync(Guid fieldId, DateOnly bookingDate, IEnumerable<BookingStatus> statuses);
         Task<IEnumerable<Bookings>> GetUpcomingConfirmedByFieldAsync(Guid fieldId, DateOnly fromDate);

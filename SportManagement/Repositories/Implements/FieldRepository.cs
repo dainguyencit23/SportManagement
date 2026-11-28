@@ -21,6 +21,14 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(f => f.Id == id);
         }
 
+        public async Task<Fields?> GetByIdWithCenterNoTrackingAsync(Guid id)
+        {
+            return await _context.Fields
+                .Include(f => f.SportCenter)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(f => f.Id == id);
+        }
+
         public async Task<Fields?> GetByIdAndOwnerAsync(Guid id, Guid ownerId)
         {
             return await _context.Fields
