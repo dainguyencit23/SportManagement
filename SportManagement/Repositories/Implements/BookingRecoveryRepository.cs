@@ -34,8 +34,7 @@ namespace SportManagement.Repositories.Implements
                 .AnyAsync(recovery =>
                     recovery.BookingId == bookingId &&
                     (recovery.Status == BookingRecoveryStatus.Pending ||
-                     recovery.Status == BookingRecoveryStatus.OptionsAvailable ||
-                     recovery.Status == BookingRecoveryStatus.AwaitingUserConfirmation));
+                     recovery.Status == BookingRecoveryStatus.OptionsAvailable));
         }
 
         public async Task<IEnumerable<BookingRecoveries>> GetExpiredAsync(DateTime currentTime)
@@ -45,8 +44,7 @@ namespace SportManagement.Repositories.Implements
                     recovery.ExpiresAt.HasValue &&
                     recovery.ExpiresAt.Value <= currentTime &&
                     (recovery.Status == BookingRecoveryStatus.Pending ||
-                     recovery.Status == BookingRecoveryStatus.OptionsAvailable ||
-                     recovery.Status == BookingRecoveryStatus.AwaitingUserConfirmation))
+                     recovery.Status == BookingRecoveryStatus.OptionsAvailable))
                 .ToListAsync();
         }
 

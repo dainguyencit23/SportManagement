@@ -19,8 +19,8 @@ namespace SportManagement.Models
         public decimal Price { get; set; } = 0m;
         public string? Type { get; set; }
         public string? Description { get; set; }
-        public ServiceStatus? Status { get; set; } = ServiceStatus.Active;
-        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
+        public ServiceStatus Status { get; set; } = ServiceStatus.Active;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public virtual ICollection<BookingServices> BookingServices { get; set; } = new List<BookingServices>();
     }
 }

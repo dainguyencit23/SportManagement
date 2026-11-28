@@ -21,16 +21,7 @@ namespace SportManagement.Services.Implements
         private readonly IHubContext<NotificationHub> _hubContext;
         private readonly ILogger<NotificationService> _logger;
 
-        public NotificationService(
-            INotificationRepository notificationRepository,
-            IBookingRepository bookingRepository,
-            IPaymentRepository paymentRepository,
-            IRefundRepository refundRepository,
-            IBookingRecoveryRepository bookingRecoveryRepository,
-            IUserRepository userRepository,
-            ISportCenterRepository sportCenterRepository,
-            IHubContext<NotificationHub> hubContext,
-            ILogger<NotificationService> logger)
+        public NotificationService(INotificationRepository notificationRepository, IBookingRepository bookingRepository, IPaymentRepository paymentRepository, IRefundRepository refundRepository, IBookingRecoveryRepository bookingRecoveryRepository, IUserRepository userRepository, ISportCenterRepository sportCenterRepository, IHubContext<NotificationHub> hubContext, ILogger<NotificationService> logger)
         {
             _notificationRepository = notificationRepository;
             _bookingRepository = bookingRepository;

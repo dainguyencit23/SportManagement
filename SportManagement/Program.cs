@@ -74,6 +74,10 @@ builder.Services.AddScoped<ISportCenterService, SportCenterService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
 builder.Services.AddScoped<IRecoveryService, RecoveryService>();
+builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
+builder.Services.AddScoped<IReviewService, ReviewService>();
+builder.Services.AddScoped<ITimeSlotService, TimeSlotService>();
+
 // Email configuration
 builder.Services.Configure<EmailOptions>(
     builder.Configuration.GetSection("Email"));

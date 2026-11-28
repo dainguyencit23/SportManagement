@@ -26,10 +26,10 @@ namespace SportManagement.Models
         public virtual Fields? Field { get; set; }
         public DateOnly? BookingDate { get; set; }
         [Column(TypeName = "decimal(15,2)")]
-        public decimal? TotalPrice { get; set; }
+        public decimal TotalPrice { get; set; } = 0m;
         public BookingStatus Status { get; set; } = BookingStatus.Pending;
         public string? CheckInCode { get; set; }
-        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? CancelledAt { get; set; }
         public string? CancellationReason { get; set; }
         public virtual ICollection<BookingSlots> BookingSlots { get; set; } = new List<BookingSlots>();

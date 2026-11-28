@@ -39,14 +39,7 @@ namespace SportManagement.Services.Implements
         private readonly ILogger<AuthService> _logger;
         private readonly PasswordHasher<Users> _hasher = new();
 
-        public AuthService(
-            IUserRepository userRepo,
-            IRoleRepository roleRepo,
-            INotificationService notificationService,
-            IEmailSender emailSender,
-            IGoogleTokenValidator googleValidator,
-            IConfiguration config,
-            ILogger<AuthService> logger)
+        public AuthService(IUserRepository userRepo, IRoleRepository roleRepo, INotificationService notificationService, IEmailSender emailSender, IGoogleTokenValidator googleValidator, IConfiguration config, ILogger<AuthService> logger)
         {
             _userRepo = userRepo;
             _roleRepo = roleRepo;

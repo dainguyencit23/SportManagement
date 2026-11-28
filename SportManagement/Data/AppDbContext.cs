@@ -89,7 +89,6 @@ public partial class AppDbContext : DbContext
                 .HasConstraintName("FK_Bookings_Users");
         });
 
-
         // BookingRecoveries
         modelBuilder.Entity<BookingRecoveries>(entity =>
         {
@@ -103,7 +102,9 @@ public partial class AppDbContext : DbContext
 
             entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
             entity.Property(e => e.ResolvedAt).HasColumnType("datetime");
-            entity.Property(e => e.Status).HasDefaultValue(BookingRecoveryStatus.Pending);
+            entity.Property(e => e.Status)
+                .HasDefaultValue(BookingRecoveryStatus.Pending)
+                .HasSentinel(BookingRecoveryStatus.Pending);
 
             entity.HasOne(d => d.Booking)
                 .WithMany(p => p.BookingRecoveries)

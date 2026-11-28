@@ -290,8 +290,7 @@ namespace SportManagement.Repositories.Implements
             var recoveries = await _context.BookingRecoveries
                  .Where(r => ids.Contains(r.BookingId) &&
                      (r.Status == BookingRecoveryStatus.Pending ||
-                      r.Status == BookingRecoveryStatus.OptionsAvailable ||
-                      r.Status == BookingRecoveryStatus.AwaitingUserConfirmation))
+                      r.Status == BookingRecoveryStatus.OptionsAvailable))
                  .ToListAsync();
 
             foreach (var r in recoveries)
