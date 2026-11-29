@@ -24,6 +24,17 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(h => h.Id == id);
         }
 
+        // ADDED: Loads hold details without tracking for read-only service operations.
+        /// <summary>Gets a hold and its slot details without tracking.</summary>
+        public async Task<HoldSlot?> GetByIdNoTrackingAsync(Guid id)
+        {
+            return await _context.HoldSlots
+                .Include(h => h.TimeSlots)
+                    .ThenInclude(d => d.TimeSlot)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(h => h.Id == id);
+        }
+
         public async Task<IEnumerable<HoldSlot>> GetActiveByUserIdAsync(Guid userId, DateTime currentTime)
         {
             return await _context.HoldSlots
