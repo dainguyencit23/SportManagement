@@ -69,6 +69,8 @@ builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IFavoriteService, FavoriteService>();
 builder.Services.AddScoped<IBookingSlotService, BookingSlotService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
+// ADDED: Registers the temporary slot-hold service.
+builder.Services.AddScoped<IHoldSlotService, HoldSlotService>();
 builder.Services.AddScoped<IPricingService, PricingService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
@@ -81,6 +83,9 @@ builder.Services.AddScoped<IRecoveryService, RecoveryService>();
 // Email configuration
 builder.Services.Configure<EmailOptions>(
     builder.Configuration.GetSection("Email"));
+// ADDED: Binds the configured slot-hold duration.
+builder.Services.Configure<HoldSlotOptions>(
+    builder.Configuration.GetSection("HoldSlot"));
 
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
 {
