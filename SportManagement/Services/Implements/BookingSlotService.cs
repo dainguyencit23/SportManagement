@@ -171,6 +171,10 @@ namespace SportManagement.Services.Implements
             var currentTransaction = _context.Database.CurrentTransaction;
             if (currentTransaction != null)
             {
+                // ADDED: Require Serializable isolation before savepoints or booking-slot queries.
+                if (currentTransaction.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.Serializable)
+                    throw new InvalidOperationException("AddSlotsAsync and RemoveSlotAsync require a Serializable transaction.");
+
                 var supportsSavepoints = currentTransaction.SupportsSavepoints;
                 if (supportsSavepoints)
                     await currentTransaction.CreateSavepointAsync(SavepointName);
