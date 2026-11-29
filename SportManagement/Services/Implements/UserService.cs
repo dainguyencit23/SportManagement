@@ -122,8 +122,9 @@ namespace SportManagement.Services.Implements
             return MapToDto(user);
         }
 
-        public async Task SetStatusAsync(Guid userId, UserStatus status, string? reason = null)
+        public async Task SetStatusAsync(Guid adminId, Guid userId, UserStatus status, string? reason = null)
         {
+            await RoleGuard.RequireActiveAsync(_userRepo, adminId, AdminRole, "Only an active administrator can manage users.");
             var user = await _userRepo.GetByIdAsync(userId) ?? throw new KeyNotFoundException("User not found.");
 
             var current = user.Status;
@@ -164,8 +165,9 @@ namespace SportManagement.Services.Implements
                 await TryNotifyOwnerDecisionAsync(user.Id, status == UserStatus.Active, reason);
         }
 
-        public async Task DeleteAsync(Guid userId)
+        public async Task DeleteAsync(Guid adminId, Guid userId)
         {
+            await RoleGuard.RequireActiveAsync(_userRepo, adminId, AdminRole, "Only an active administrator can manage users.");
             var user = await _userRepo.GetByIdAsync(userId)
                        ?? throw new KeyNotFoundException("User not found.");
 

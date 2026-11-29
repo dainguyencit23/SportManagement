@@ -22,13 +22,6 @@ namespace SportManagement.Services.Implements
             _logger = logger;
         }
 
-
-        public async Task<SportCenterResponseDto?> GetByIdAsync(Guid centerId)
-        {
-            var center = await _sportCenterRepository.GetByIdAsync(centerId);
-            return center == null ? null : await ToDetailDtoAsync(center, f => f.Status == FieldStatus.Active);
-        }
-
         public async Task<SportCenterResponseDto?> GetActiveDetailAsync(Guid centerId)
         {
             var center = await _sportCenterRepository.GetActiveDetailAsync(centerId);
@@ -137,12 +130,14 @@ namespace SportManagement.Services.Implements
         public async Task<PagedResultDto<SportCenterResponseDto>> SearchForAdminAsync(string? keyword, SportCenterStatus? status, PaginationParams parameters)
         {
             var (items, total) = await _sportCenterRepository.SearchForAdminAsync(keyword, status, parameters.PageNumber, parameters.PageSize);
-
             var result = new List<SportCenterResponseDto>();
-            foreach (var center in items)
+            var list = items.ToList();
+            var ratings = await _sportCenterRepository.GetRatingsAsync(list.Select(c => c.Id));
+
+            foreach (var center in list)
             {
-                var (avg, count) = await _sportCenterRepository.GetRatingAsync(center.Id);
-                var dto = ToDto(center, avg, count, _ => false);
+                ratings.TryGetValue(center.Id, out var r);          // trung tâm chưa có review: (null, 0)
+                var dto = ToDto(center, r.Average, r.Count, _ => false);
                 dto.Images.Clear();
                 result.Add(dto);
             }
@@ -159,8 +154,10 @@ namespace SportManagement.Services.Implements
         // Figure 36e: Suspend sport center
         // TODO: implement SuspendAsync after IRefundService / IPaymentService are implemented.
 
-        public async Task ReactivateAsync(Guid centerId)
+        public async Task ReactivateAsync(Guid centerId, Guid adminId)
         {
+            await RoleGuard.RequireActiveAsync(_userRepository, adminId, "Admin", "Only an active administrator can change a sport center's status.");
+
             var center = await _sportCenterRepository.GetByIdForAdminAsync(centerId) ?? throw new KeyNotFoundException("Sport center not found.");
 
             if (center.Status != SportCenterStatus.Suspended)
@@ -196,15 +193,9 @@ namespace SportManagement.Services.Implements
             return (name, address);
         }
 
-        private async Task EnsureOwnerIsActiveAsync(Guid ownerId)
-        {
-            if (ownerId == Guid.Empty)
-                throw new ArgumentException("Invalid owner ID.");
-
-            var owner = await _userRepository.GetByIdAsync(ownerId);
-            if (owner == null || owner.Status != UserStatus.Active)
-                throw new UnauthorizedAccessException("Your account is not approved to manage sport centers.");
-        }
+        private Task EnsureOwnerIsActiveAsync(Guid ownerId) =>
+            RoleGuard.RequireActiveAsync(_userRepository, ownerId, "Owner",
+                "Your account is not approved to manage sport centers.");
 
         private async Task SafeNotifyAsync(Func<Task> notify)
         {

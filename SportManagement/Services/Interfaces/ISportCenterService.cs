@@ -6,19 +6,18 @@ namespace SportManagement.Services.Interfaces
 {
     public interface ISportCenterService
     {
-        Task<SportCenterResponseDto?> GetByIdAsync(Guid centerId);
         Task<SportCenterResponseDto?> GetActiveDetailAsync(Guid centerId);
         Task<PagedResultDto<SportCenterResponseDto>> SearchActiveAsync(string? keyword, PaginationParams parameters);
 
         Task<IEnumerable<SportCenterResponseDto>> GetByOwnerAsync(Guid ownerId);
-        Task<SportCenterResponseDto?> GetOwnerDetailAsync(Guid centerId, Guid ownerId);   
+        Task<SportCenterResponseDto?> GetOwnerDetailAsync(Guid centerId, Guid ownerId);
         Task<SportCenterResponseDto> CreateAsync(Guid ownerId, CreateSportCenterDto request);
         Task<SportCenterResponseDto> UpdateAsync(Guid centerId, Guid ownerId, UpdateSportCenterDto request);
-        Task DeleteAsync(Guid centerId, Guid ownerId);                                    
-        Task AddImageAsync(Guid centerId, Guid ownerId, string imageUrl);               
-        Task RemoveImageAsync(Guid centerId, Guid ownerId, Guid imageId);                 
+        Task DeleteAsync(Guid centerId, Guid ownerId);
+        Task AddImageAsync(Guid centerId, Guid ownerId, string imageUrl);
+        Task RemoveImageAsync(Guid centerId, Guid ownerId, Guid imageId);
         Task<PagedResultDto<SportCenterResponseDto>> SearchForAdminAsync(string? keyword, SportCenterStatus? status, PaginationParams parameters);
         Task<SportCenterResponseDto?> GetByIdForAdminAsync(Guid centerId);
-        Task ReactivateAsync(Guid centerId);
+        Task ReactivateAsync(Guid centerId, Guid adminId);
     }
 }

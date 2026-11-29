@@ -10,8 +10,8 @@ namespace SportManagement.Services.Interfaces
         Task<PagedResultDto<UserResponseDto>> GetAllAsync(PaginationParams parameters);
         Task<PagedResultDto<UserResponseDto>> SearchAsync(string? keyword, UserStatus? status, string? roleName, PaginationParams parameters);
         Task<UserResponseDto> UpdateProfileAsync(Guid userId, UpdateUserDto request);
-        Task SetStatusAsync(Guid userId, UserStatus status, string? reason = null);
-        Task DeleteAsync(Guid userId);
+        Task SetStatusAsync(Guid adminId, Guid userId, UserStatus status, string? reason = null);
+        Task DeleteAsync(Guid adminId, Guid userId);
 
         Task<bool> IsEmailAvailableAsync(string email, Guid? excludeUserId = null);
         Task<bool> IsPhoneAvailableAsync(string phone, Guid? excludeUserId = null);

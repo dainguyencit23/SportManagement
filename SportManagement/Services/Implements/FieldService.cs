@@ -209,20 +209,9 @@ namespace SportManagement.Services.Implements
             return (name, type);
         }
 
-        private async Task EnsureOwnerIsActiveAsync(Guid ownerId)
-        {
-            if (ownerId == Guid.Empty)
-            {
-                throw new ArgumentException("Invalid owner ID.");
-            }
-
-            var owner = await _userRepository.GetByIdAsync(ownerId);
-
-            if (owner == null || owner.Status != UserStatus.Active)
-            {
-                throw new UnauthorizedAccessException("Your account is not approved to manage fields.");
-            }
-        }
+        private Task EnsureOwnerIsActiveAsync(Guid ownerId) =>
+            RoleGuard.RequireActiveAsync(_userRepository, ownerId, "Owner",
+                "Your account is not approved to manage fields.");
 
         private static FieldResponseDto ToDto(Fields f)
         {

@@ -12,8 +12,7 @@ namespace SportManagement.Repositories.Interfaces
         Task<SportCenters?> GetByIdAsync(Guid id);
         Task<SportCenters?> GetActiveDetailAsync(Guid id);
 
-        Task<(IEnumerable<SportCenterListItem> Items, int TotalCount)>
-            SearchActiveAsync(string? keyword, int pageNumber, int pageSize);
+        Task<(IEnumerable<SportCenterListItem> Items, int TotalCount)> SearchActiveAsync(string? keyword, int pageNumber, int pageSize);
 
         // Owner
         Task<IEnumerable<SportCenterListItem>> GetByOwnerAsync(Guid ownerId);
@@ -21,14 +20,7 @@ namespace SportManagement.Repositories.Interfaces
         Task<SportCenters?> GetByIdAndOwnerAsync(Guid id, Guid ownerId);
 
         // Admin
-
-        Task<(IEnumerable<SportCenters> Items, int TotalCount)>
-            SearchForAdminAsync(
-                string? keyword,
-                SportCenterStatus? status,
-                int pageNumber,
-                int pageSize);
-
+        Task<(IEnumerable<SportCenters> Items, int TotalCount)> SearchForAdminAsync(string? keyword, SportCenterStatus? status, int pageNumber, int pageSize);
         Task<SportCenters?> GetByIdForAdminAsync(Guid id);
         Task<bool> UnsuspendAsync(Guid id);
 
@@ -41,7 +33,7 @@ namespace SportManagement.Repositories.Interfaces
         Task<SportCenterImages?> GetImageAsync(Guid imageId, Guid sportCenterId);
         Task AddImageAsync(SportCenterImages image);
         Task<bool> DeleteImageAsync(Guid imageId, Guid sportCenterId);
-
+        Task<Dictionary<Guid, (double? Average, int Count)>> GetRatingsAsync(IEnumerable<Guid> sportCenterIds);
         Task<IReadOnlyList<Guid>?> SuspendAsync(Guid id, string reason);
     }
 

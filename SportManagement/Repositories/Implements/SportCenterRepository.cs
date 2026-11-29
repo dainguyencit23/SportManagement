@@ -190,6 +190,20 @@ namespace SportManagement.Repositories.Implements
             return true;
         }
 
+        public async Task<Dictionary<Guid, (double? Average, int Count)>> GetRatingsAsync(IEnumerable<Guid> sportCenterIds)
+        {
+            var ids = sportCenterIds.Distinct().ToList();
+            if (ids.Count == 0) return new();
+
+            var rows = await _context.Reviews.AsNoTracking()
+                .Where(r => ids.Contains(r.SportCenterId))
+                .GroupBy(r => r.SportCenterId)
+                .Select(g => new { Id = g.Key, Average = (double?)g.Average(r => r.Rating), Count = g.Count() })
+                .ToListAsync();
+
+            return rows.ToDictionary(x => x.Id, x => (x.Average, x.Count));
+        }
+
         // images
 
         public async Task<SportCenterImages?> GetImageAsync(Guid imageId, Guid sportCenterId)
