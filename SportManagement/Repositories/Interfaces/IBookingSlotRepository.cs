@@ -5,7 +5,7 @@ namespace SportManagement.Repositories.Interfaces
     public interface IBookingSlotRepository
     {
         Task<IEnumerable<BookingSlots>> GetByBookingIdAsync(Guid bookingId);
-        Task<IEnumerable<Guid>> GetBookedSlotIdsAsync(Guid fieldId, DateOnly bookingDate, IEnumerable<BookingStatus> statuses);
+        Task<IEnumerable<Guid>> GetBookedSlotIdsAsync(Guid fieldId, DateOnly bookingDate, IEnumerable<BookingStatus> statuses, Guid? excludedBookingId = null);
         Task<BookingSlots?> GetByIdAsync(Guid id);
         Task AddAsync(BookingSlots bookingSlot);
         Task AddRangeAsync(IEnumerable<BookingSlots> bookingSlots);
