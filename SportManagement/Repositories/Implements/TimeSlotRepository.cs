@@ -19,6 +19,18 @@ namespace SportManagement.Repositories.Implements
             return await _context.TimeSlots.FirstOrDefaultAsync(ts => ts.Id == id);
         }
 
+        public async Task<IEnumerable<TimeSlots>> GetByIdsAsync(IEnumerable<Guid> ids)
+        {
+            var slotIds = ids.Distinct().ToList();
+            if (slotIds.Count == 0)
+                return Array.Empty<TimeSlots>();
+
+            return await _context.TimeSlots
+                .Where(ts => slotIds.Contains(ts.Id))
+                .AsNoTracking()
+                .ToListAsync();
+        }
+
         public async Task<IEnumerable<TimeSlots>> GetAllAsync()
         {
             return await _context.TimeSlots

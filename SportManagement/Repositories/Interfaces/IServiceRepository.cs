@@ -8,6 +8,8 @@ namespace SportManagement.Repositories.Interfaces
     public interface IServiceRepository
     {
         Task<ServiceModel?> GetByIdAsync(Guid id);
+        // ADDED: Bulk-load services without tracking for pricing calculations.
+        Task<IEnumerable<ServiceModel>> GetByIdsAsync(IEnumerable<Guid> ids);
         Task<(IEnumerable<ServiceModel> Items, int TotalCount)> GetActiveAsync(int pageNumber, int pageSize);
         Task<IEnumerable<ServiceModel>> GetListAsync(ServiceStatus? status = null,string? keyword = null);
         Task<bool> NameExistsAsync( string serviceName, Guid? excludeServiceId = null);

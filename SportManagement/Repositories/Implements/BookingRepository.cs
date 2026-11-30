@@ -27,6 +27,14 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(b => b.Id == id);
         }
 
+        public async Task<Bookings?> GetByIdWithBookingSlotsNoTrackingAsync(Guid id)
+        {
+            return await _context.Bookings
+                .Include(b => b.BookingSlots)
+                .AsNoTracking()
+                .FirstOrDefaultAsync(b => b.Id == id);
+        }
+
         public async Task<(IEnumerable<Bookings> Items, int TotalCount)> GetByUserIdAsync(Guid userId, int pageNumber, int pageSize)
         {
             ValidatePagination(pageNumber, pageSize);
