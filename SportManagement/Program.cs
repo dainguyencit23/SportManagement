@@ -16,6 +16,22 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// ADDED: Rejects unsupported providers and prevents the mock from running outside Development.
+var paymentGatewayProvider = builder.Configuration["PaymentGateway:Provider"] ?? "Mock";
+if (string.Equals(paymentGatewayProvider, "Mock", StringComparison.OrdinalIgnoreCase) &&
+    !builder.Environment.IsDevelopment())
+{
+    throw new InvalidOperationException("PaymentGateway:Provider=Mock is allowed only in Development.");
+}
+if (string.Equals(paymentGatewayProvider, "VnPaySandbox", StringComparison.OrdinalIgnoreCase))
+{
+    throw new NotSupportedException("PaymentGateway:Provider=VnPaySandbox is not implemented yet.");
+}
+if (!string.Equals(paymentGatewayProvider, "Mock", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException($"Unsupported PaymentGateway:Provider '{paymentGatewayProvider}'.");
+}
+
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DBConnection")
@@ -77,17 +93,26 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
 builder.Services.AddScoped<IUserService, UserService>();
 
+// ADDED: Registers the singleton mock transaction store and adapter; the mock page is discovered by existing MapControllers.
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<InMemoryGatewayTransactionStore>();
+builder.Services.AddSingleton<MockVnPayGateway>();
+builder.Services.AddSingleton<IPaymentGateway>(services => services.GetRequiredService<MockVnPayGateway>());
 
 builder.Services.AddScoped<ISportCenterService, SportCenterService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
 builder.Services.AddScoped<IRecoveryService, RecoveryService>();
+
 // Email configuration
 builder.Services.Configure<EmailOptions>(
     builder.Configuration.GetSection("Email"));
 // ADDED: Binds the configured slot-hold duration.
 builder.Services.Configure<HoldSlotOptions>(
     builder.Configuration.GetSection("HoldSlot"));
+// ADDED: Binds the VNPay-shaped mock and future sandbox settings from PaymentGateway.
+builder.Services.Configure<VnPayOptions>(
+    builder.Configuration.GetSection("PaymentGateway"));
 
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
 {
