@@ -60,5 +60,38 @@ namespace SportManagement.Services.Interfaces
         /// <param name="checkInCode">The submitted check-in code.</param>
         /// <returns>The booking response; no check-in state is persisted.</returns>
         Task<BookingResponseDto> CheckInAsync(Guid bookingId, Guid ownerId, string checkInCode);
+
+        /// <summary>Marks a Confirmed booking as NoShow for its sport-center owner after the first slot has started.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="ownerId">The sport-center owner's identifier.</param>
+        /// <returns>The booking details.</returns>
+        Task<BookingDetailDto> MarkNoShowAsync(Guid bookingId, Guid ownerId);
+
+        /// <summary>Cancels a Pending or Confirmed booking for its player and requests any eligible refund.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="userId">The booking player's identifier.</param>
+        /// <param name="reason">The cancellation reason.</param>
+        /// <returns>The cancelled booking details.</returns>
+        Task<BookingDetailDto> CancelAsync(Guid bookingId, Guid userId, string reason);
+
+        /// <summary>Checks whether the player may cancel a booking and returns its cancellation refund quote.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="userId">The booking player's identifier.</param>
+        /// <returns>The cancellation eligibility and refund information.</returns>
+        Task<BookingCancellationEligibilityDto> CanCancelAsync(Guid bookingId, Guid userId);
+
+        /// <summary>Rejects a Pending booking for its sport-center owner and requests any eligible full refund.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="ownerId">The sport-center owner's identifier.</param>
+        /// <param name="reason">The rejection reason.</param>
+        /// <returns>The cancelled booking details.</returns>
+        Task<BookingDetailDto> RejectAsync(Guid bookingId, Guid ownerId, string reason);
+
+        /// <summary>Cancels a Pending or Confirmed booking for its sport-center owner and requests any eligible full refund.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="ownerId">The sport-center owner's identifier.</param>
+        /// <param name="reason">The cancellation reason.</param>
+        /// <returns>The cancelled booking details.</returns>
+        Task<BookingDetailDto> CancelByOwnerAsync(Guid bookingId, Guid ownerId, string reason);
     }
 }

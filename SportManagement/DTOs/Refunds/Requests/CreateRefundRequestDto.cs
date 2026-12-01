@@ -18,7 +18,13 @@ public enum RefundInitiatorType
     Recovery = 4,
 
     /// <summary>The player did not show up.</summary>
-    NoShow = 5
+    NoShow = 5,
+
+    /// <summary>The sport-center owner cancelled the booking.</summary>
+    OwnerCancellation = 6,
+
+    /// <summary>The sport-center owner rejected the booking.</summary>
+    OwnerRejection = 7
 }
 
 /// <summary>Describes a booking refund request whose amount is calculated by the service.</summary>

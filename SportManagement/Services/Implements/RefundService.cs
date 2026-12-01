@@ -112,14 +112,7 @@ public sealed class RefundService : IRefundService
             var requestedAmount = netPaid;
             if (request.InitiatorType == RefundInitiatorType.PlayerCancellation)
             {
-                var start = GetBookingStart(booking);
-                // ASSUMPTION: BookingDate and slot StartTime use server-local time, as in BookingService.
-                var hoursBeforeStart = (decimal)Math.Max(0d, (start - DateTime.Now).TotalHours);
-                var tier = _options.PlayerCancellationTiers
-                    .Where(item => item.MinimumHoursBeforeStart <= hoursBeforeStart)
-                    .OrderByDescending(item => item.MinimumHoursBeforeStart)
-                    .First();
-                requestedAmount = (payment.Amount ?? 0m) * tier.RefundPercentage / 100m;
+                requestedAmount = CalculatePlayerCancellationRefund(payment, booking, DateTime.Now).RequestedAmount;
             }
 
             // TEAM-DECISION: D23 rounds down to whole VND and stores exactly the amount sent to the gateway.
@@ -427,6 +420,78 @@ public sealed class RefundService : IRefundService
     }
 
     /// <inheritdoc />
+    public async Task<CancellationRefundQuoteDto> GetCancellationRefundQuoteAsync(Guid bookingId)
+    {
+        ValidateId(bookingId, nameof(bookingId));
+
+        var booking = await _context.Bookings
+            .AsNoTracking()
+            .Include(item => item.BookingSlots)
+                .ThenInclude(slot => slot.Slot)
+            .FirstOrDefaultAsync(item => item.Id == bookingId)
+            ?? throw new KeyNotFoundException("Booking not found.");
+        var successfulPayments = await _context.Payments
+            .AsNoTracking()
+            .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
+            .OrderBy(payment => payment.CreatedAt)
+            .ToListAsync();
+        EnsureAtMostOneSuccessfulPayment(successfulPayments.Count, bookingId);
+
+        var netPaid = await CalculateNetPaidAsync(bookingId);
+        var localNow = DateTime.Now;
+        var percentage = GetPlayerCancellationRefundPercentage(booking, localNow);
+        var payment = successfulPayments.SingleOrDefault();
+        if (payment is null)
+        {
+            return new CancellationRefundQuoteDto
+            {
+                BookingId = bookingId,
+                NetPaid = netPaid,
+                RefundPercentage = percentage,
+                IsSupported = true,
+                Message = "The booking has no successful payment to refund."
+            };
+        }
+
+        try
+        {
+            ValidateRefundablePayment(payment);
+        }
+        catch (InvalidOperationException exception)
+        {
+            return new CancellationRefundQuoteDto
+            {
+                BookingId = bookingId,
+                PaymentId = payment.Id,
+                NetPaid = netPaid,
+                RefundPercentage = percentage,
+                IsSupported = false,
+                Message = exception.Message
+            };
+        }
+
+        var calculation = CalculatePlayerCancellationRefund(payment, booking, localNow);
+        var refundAmount = netPaid <= 0m
+            ? 0m
+            : decimal.Floor(Math.Min(calculation.RequestedAmount, netPaid));
+        percentage = calculation.Percentage;
+        return new CancellationRefundQuoteDto
+        {
+            BookingId = bookingId,
+            PaymentId = payment.Id,
+            NetPaid = netPaid,
+            RefundPercentage = percentage,
+            RefundAmount = Math.Max(0m, refundAmount),
+            IsSupported = true,
+            Message = netPaid <= 0m
+                ? "The booking has no remaining net paid amount to refund."
+                : refundAmount <= 0m
+                    ? "The cancellation policy calculates a zero refund amount."
+                    : null
+        };
+    }
+
+    /// <inheritdoc />
     public async Task<IReadOnlyList<RefundDetailDto>> GetByBookingIdAsync(Guid bookingId, Guid requesterId)
     {
         ValidateId(bookingId, nameof(bookingId));
@@ -583,6 +648,28 @@ public sealed class RefundService : IRefundService
                 && refund.Status != RefundStatus.Rejected)
             .SumAsync(refund => (decimal?)refund.Amount) ?? 0m;
         return paid - refunded;
+    }
+
+    private (decimal Percentage, decimal RequestedAmount) CalculatePlayerCancellationRefund(
+        Payments payment,
+        Bookings booking,
+        DateTime localNow)
+    {
+        var percentage = GetPlayerCancellationRefundPercentage(booking, localNow);
+        var requestedAmount = (payment.Amount ?? 0m) * percentage / 100m;
+        return (percentage, requestedAmount);
+    }
+
+    private decimal GetPlayerCancellationRefundPercentage(Bookings booking, DateTime localNow)
+    {
+        var start = GetBookingStart(booking);
+        // ASSUMPTION: BookingDate and slot StartTime use server-local time, as in BookingService.
+        var hoursBeforeStart = (decimal)Math.Max(0d, (start - localNow).TotalHours);
+        return _options.PlayerCancellationTiers
+            .Where(item => item.MinimumHoursBeforeStart <= hoursBeforeStart)
+            .OrderByDescending(item => item.MinimumHoursBeforeStart)
+            .First()
+            .RefundPercentage;
     }
 
     private async Task<Refund?> LoadRefundForActionAsync(Guid refundId)

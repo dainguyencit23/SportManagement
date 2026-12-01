@@ -44,6 +44,11 @@ public interface IRefundService
     /// <returns>The booking's net paid amount.</returns>
     Task<decimal> GetNetPaidAsync(Guid bookingId);
 
+    /// <summary>Returns a read-only player-cancellation refund quote for a booking.</summary>
+    /// <param name="bookingId">The booking identifier.</param>
+    /// <returns>The payment, NetPaid, policy percentage, supported status, and calculated refund amount.</returns>
+    Task<CancellationRefundQuoteDto> GetCancellationRefundQuoteAsync(Guid bookingId);
+
     /// <summary>Returns read-only refund history for a booking to its player or sport center owner.</summary>
     /// <param name="bookingId">The booking identifier.</param>
     /// <param name="requesterId">The player or sport center owner requesting the history.</param>

@@ -9,6 +9,7 @@ using SportManagement.DTOs.Bookings.Requests;
 using SportManagement.DTOs.Bookings.Responses;
 using SportManagement.DTOs.Page;
 using SportManagement.DTOs.Payments.Responses;
+using SportManagement.DTOs.Refunds.Requests;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Exceptions;
@@ -26,8 +27,10 @@ namespace SportManagement.Services.Implements
         private readonly IHoldSlotService _holdSlotService;
         private readonly IBookingExtraService _bookingExtraService;
         private readonly INotificationService _notificationService;
+        private readonly IRefundService _refundService;
         private readonly AppDbContext _context;
         private readonly ILogger<BookingService> _logger;
+        private const int MaxCancellationReasonLength = 500;
 
         /// <summary>Initializes the booking service with booking dependencies.</summary>
         public BookingService(
@@ -38,6 +41,7 @@ namespace SportManagement.Services.Implements
             IHoldSlotService holdSlotService,
             IBookingExtraService bookingExtraService,
             INotificationService notificationService,
+            IRefundService refundService,
             AppDbContext context,
             ILogger<BookingService> logger)
         {
@@ -48,6 +52,7 @@ namespace SportManagement.Services.Implements
             _holdSlotService = holdSlotService;
             _bookingExtraService = bookingExtraService;
             _notificationService = notificationService;
+            _refundService = refundService;
             _context = context;
             _logger = logger;
         }
@@ -329,8 +334,384 @@ namespace SportManagement.Services.Implements
             // ASSUMPTION: There is no earliest check-in time; any time before the last slot ends is accepted.
             EnsureBookingHasNotEnded(booking);
 
-            // TEAM-DECISION: CheckedInAt column is proposed for the no-show wave (batch 2).
+            // TEAM-DECISION: CheckedInAt column is proposed for a later batch (T19).
             return MapToResponseDto(booking);
+        }
+
+        /// <inheritdoc />
+        public async Task<BookingDetailDto> MarkNoShowAsync(Guid bookingId, Guid ownerId)
+        {
+            ValidateId(bookingId, nameof(bookingId));
+            ValidateId(ownerId, nameof(ownerId));
+
+            var wasMarkedNoShow = await ExecuteSerializableTransactionAsync(async () =>
+            {
+                var booking = await _bookingRepo.GetByIdAsync(bookingId)
+                    ?? throw new KeyNotFoundException("Booking not found.");
+                await _context.Entry(booking).ReloadAsync();
+                EnsureOwnerAuthorization(booking, ownerId);
+                if (booking.Status == BookingStatus.NoShow)
+                    return false;
+                if (booking.Status != BookingStatus.Confirmed)
+                    throw new InvalidOperationException("Only Confirmed bookings can be marked as NoShow.");
+
+                // ASSUMPTION: server-local time as everywhere else.
+                if (!HasFirstSlotStarted(booking))
+                    throw new InvalidOperationException("A booking can only be marked as NoShow after its first slot has started.");
+
+                // ASSUMPTION: needs team confirmation.
+                // TEAM-DECISION: D42 no-show only changes status; no refund is created here (D34), and RecoveryService handles any later refund.
+                booking.Status = BookingStatus.NoShow;
+                await _bookingRepo.UpdateAsync(booking);
+                return true;
+            });
+
+            if (wasMarkedNoShow)
+            {
+                await NotifySafelyAsync(
+                    () => _notificationService.NotifyBookingNoShowAsync(bookingId),
+                    "no-show",
+                    bookingId);
+            }
+
+            return await GetBookingDetailAsync(bookingId);
+        }
+
+        /// <inheritdoc />
+        public Task<BookingDetailDto> CancelAsync(Guid bookingId, Guid userId, string reason)
+        {
+            return CancelBookingAsync(bookingId, userId, reason, CancellationKind.Player);
+        }
+
+        /// <inheritdoc />
+        public async Task<BookingCancellationEligibilityDto> CanCancelAsync(Guid bookingId, Guid userId)
+        {
+            ValidateId(bookingId, nameof(bookingId));
+            ValidateId(userId, nameof(userId));
+
+            var booking = await _bookingRepo.GetByIdAsync(bookingId)
+                ?? throw new KeyNotFoundException("Booking not found.");
+            EnsurePlayerOwnsBooking(booking, userId);
+            var quote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
+            string? reason = null;
+
+            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
+                reason = "Only Pending or Confirmed bookings can be cancelled.";
+            else if (HasFirstSlotStarted(booking))
+                reason = "The booking cannot be cancelled after its first slot has started.";
+            else if (quote.NetPaid > 0m && !quote.IsSupported)
+                reason = quote.Message ?? "The payment is not supported for refunds.";
+
+            return new BookingCancellationEligibilityDto
+            {
+                IsAllowed = reason is null,
+                Reason = reason,
+                RefundPercentage = quote.RefundPercentage,
+                RefundAmount = quote.RefundAmount,
+                IsRefundSupported = quote.IsSupported
+            };
+        }
+
+        /// <inheritdoc />
+        public Task<BookingDetailDto> RejectAsync(Guid bookingId, Guid ownerId, string reason)
+        {
+            return CancelBookingAsync(bookingId, ownerId, reason, CancellationKind.Rejection);
+        }
+
+        /// <inheritdoc />
+        public Task<BookingDetailDto> CancelByOwnerAsync(Guid bookingId, Guid ownerId, string reason)
+        {
+            return CancelBookingAsync(bookingId, ownerId, reason, CancellationKind.Owner);
+        }
+
+        private async Task<BookingDetailDto> CancelBookingAsync(
+            Guid bookingId,
+            Guid requesterId,
+            string reason,
+            CancellationKind cancellationKind)
+        {
+            ValidateId(bookingId, nameof(bookingId));
+            ValidateId(requesterId, nameof(requesterId));
+            ArgumentNullException.ThrowIfNull(reason);
+
+            var prefix = GetCancellationPrefix(cancellationKind);
+            var storedReason = BuildCancellationReason(prefix, reason);
+            var booking = await _bookingRepo.GetByIdAsync(bookingId)
+                ?? throw new KeyNotFoundException("Booking not found.");
+            EnsureCancellationAuthorization(booking, requesterId, cancellationKind);
+
+            if (booking.Status == BookingStatus.Cancelled)
+            {
+                EnsureMatchingCancellationPrefix(booking, prefix);
+                await RetryRefundIfNeededAsync(booking, requesterId, cancellationKind);
+                return await GetBookingDetailAsync(bookingId);
+            }
+
+            EnsureCancellationStatus(booking, cancellationKind);
+            if (cancellationKind == CancellationKind.Player)
+                EnsureFirstSlotHasNotStarted(booking);
+
+            // RULE: Check refund support before changing booking state; refund service transactions must remain outside this transaction.
+            var quote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
+            EnsureRefundSupportedBeforeCancellation(quote);
+
+            var transitioned = await ExecuteSerializableTransactionAsync(async () =>
+            {
+                var currentBooking = await _bookingRepo.GetByIdAsync(bookingId)
+                    ?? throw new KeyNotFoundException("Booking not found.");
+                // RULE: The status check inside the transaction must use fresh database values.
+                await _context.Entry(currentBooking).ReloadAsync();
+                EnsureCancellationAuthorization(currentBooking, requesterId, cancellationKind);
+                if (currentBooking.Status == BookingStatus.Cancelled)
+                {
+                    EnsureMatchingCancellationPrefix(currentBooking, prefix);
+                    return false;
+                }
+
+                EnsureCancellationStatus(currentBooking, cancellationKind);
+                if (cancellationKind == CancellationKind.Player)
+                    EnsureFirstSlotHasNotStarted(currentBooking);
+                // TEAM-DECISION: D35 represents rejection as Cancelled because BookingStatus has no Rejected value.
+                currentBooking.Status = BookingStatus.Cancelled;
+                currentBooking.CancelledAt = DateTime.Now;
+                currentBooking.CancellationReason = storedReason;
+                await _bookingRepo.UpdateAsync(currentBooking);
+                return true;
+            });
+
+            if (transitioned)
+            {
+                // TEAM-DECISION: D35 uses the existing player-facing cancellation notification for owner rejection.
+                Func<Task> notification = cancellationKind == CancellationKind.Player
+                    ? () => _notificationService.NotifyOwnerBookingCancelledAsync(bookingId)
+                    : () => _notificationService.NotifyBookingCancelledAsync(bookingId);
+                await NotifySafelyAsync(notification, "cancelled", bookingId);
+
+                // ASSUMPTION: A payment arriving after this point must be handled by PaymentService (callback for a non-Pending booking) - out of scope here.
+                var freshQuote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
+                if (freshQuote.NetPaid > 0m && !freshQuote.IsSupported)
+                {
+                    _logger.LogCritical(
+                        "Booking {BookingId} is cancelled with money paid, but its refund is unsupported and requires manual handling.",
+                        bookingId);
+                    throw new InvalidOperationException(
+                        "The booking is cancelled, but its refund is unsupported and manual handling is required.");
+                }
+
+                await CreateCancellationRefundIfNeededAsync(
+                    bookingId,
+                    requesterId,
+                    cancellationKind,
+                    storedReason,
+                    freshQuote,
+                    retry: false);
+            }
+            else
+            {
+                var cancelledBooking = await _bookingRepo.GetByIdAsync(bookingId)
+                    ?? throw new KeyNotFoundException("Booking not found.");
+                EnsureMatchingCancellationPrefix(cancelledBooking, prefix);
+                await RetryRefundIfNeededAsync(
+                    cancelledBooking,
+                    requesterId,
+                    cancellationKind);
+            }
+
+            return await GetBookingDetailAsync(bookingId);
+        }
+
+        private async Task RetryRefundIfNeededAsync(
+            Bookings booking,
+            Guid requesterId,
+            CancellationKind cancellationKind)
+        {
+            // RULE: The authenticated player or owner is also the authorized requester for refund history.
+            // TEAM-DECISION: D38 treats any refund row as an already-created request on cancellation retries.
+            var existingRefunds = await _refundService.GetByBookingIdAsync(booking.Id, requesterId);
+            if (existingRefunds.Count > 0)
+                return;
+
+            var quote = await _refundService.GetCancellationRefundQuoteAsync(booking.Id);
+            EnsureRefundSupportedBeforeCancellation(quote);
+            if (quote.NetPaid <= 0m)
+                return;
+
+            if (cancellationKind == CancellationKind.Player && HasFirstSlotStarted(booking))
+            {
+                // ASSUMPTION: A player retry after the first slot starts requires manual owner handling rather than a zero-percent late refund request.
+                var exception = new InvalidOperationException(
+                    "The booking is cancelled, but the refund must be handled manually with the owner.");
+                _logger.LogCritical(exception, "The refund for cancelled booking {BookingId} requires manual handling.", booking.Id);
+                throw exception;
+            }
+
+            if (cancellationKind == CancellationKind.Player && quote.RefundAmount <= 0m)
+                return;
+
+            await CreateCancellationRefundIfNeededAsync(
+                booking.Id,
+                requesterId,
+                cancellationKind,
+                booking.CancellationReason!,
+                quote,
+                retry: true);
+        }
+
+        private async Task CreateCancellationRefundIfNeededAsync(
+            Guid bookingId,
+            Guid requesterId,
+            CancellationKind cancellationKind,
+            string storedReason,
+            SportManagement.DTOs.Refunds.Responses.CancellationRefundQuoteDto quote,
+            bool retry)
+        {
+            if (quote.NetPaid <= 0m || (cancellationKind == CancellationKind.Player && quote.RefundAmount <= 0m))
+                return;
+
+            try
+            {
+                await _refundService.CreateAsync(
+                    cancellationKind == CancellationKind.Player ? requesterId : null,
+                    new CreateRefundRequestDto
+                    {
+                        BookingId = bookingId,
+                        InitiatorType = cancellationKind switch
+                        {
+                            CancellationKind.Player => RefundInitiatorType.PlayerCancellation,
+                            CancellationKind.Rejection => RefundInitiatorType.OwnerRejection,
+                            _ => RefundInitiatorType.OwnerCancellation
+                        },
+                        Reason = TruncateRefundReason(GetDisplayCancellationReason(storedReason))
+                    });
+            }
+            catch (Exception exception)
+            {
+                _logger.LogCritical(
+                    exception,
+                    "The booking {BookingId} is cancelled, but its refund request failed; retry={Retry}.",
+                    bookingId,
+                    retry);
+                throw new InvalidOperationException(
+                    "The booking is cancelled, but the refund request must be retried.",
+                    exception);
+            }
+        }
+
+        private static void EnsureRefundSupportedBeforeCancellation(
+            SportManagement.DTOs.Refunds.Responses.CancellationRefundQuoteDto quote)
+        {
+            if (quote.NetPaid > 0m && !quote.IsSupported)
+                throw new InvalidOperationException(quote.Message ?? "The payment is not supported for refunds; the booking was not cancelled.");
+        }
+
+        private static void EnsureCancellationAuthorization(
+            Bookings booking,
+            Guid requesterId,
+            CancellationKind cancellationKind)
+        {
+            if (cancellationKind == CancellationKind.Player)
+                EnsurePlayerOwnsBooking(booking, requesterId);
+            else
+                EnsureOwnerAuthorization(booking, requesterId);
+        }
+
+        private static void EnsureCancellationStatus(Bookings booking, CancellationKind cancellationKind)
+        {
+            if (cancellationKind == CancellationKind.Rejection)
+            {
+                if (booking.Status != BookingStatus.Pending)
+                    throw new InvalidOperationException("Only Pending bookings can be rejected.");
+                return;
+            }
+
+            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
+                throw new InvalidOperationException("Only Pending or Confirmed bookings can be cancelled.");
+        }
+
+        private static void EnsureFirstSlotHasNotStarted(Bookings booking)
+        {
+            if (HasFirstSlotStarted(booking))
+                throw new InvalidOperationException("The booking cannot be cancelled after its first slot has started.");
+        }
+
+        private static bool HasFirstSlotStarted(Bookings booking)
+        {
+            return DateTime.Now >= GetBookingStartTime(booking);
+        }
+
+        private static DateTime GetBookingStartTime(Bookings booking)
+        {
+            if (!booking.BookingDate.HasValue)
+                throw new InvalidOperationException("The booking must have a date.");
+
+            var startTimes = booking.BookingSlots
+                .Where(slot => slot.Slot?.StartTime.HasValue == true)
+                .Select(slot => slot.Slot!.StartTime!.Value)
+                .ToList();
+            if (startTimes.Count == 0)
+                throw new InvalidOperationException("The booking has no slot with a start time.");
+
+            return booking.BookingDate.Value.ToDateTime(startTimes.Min());
+        }
+
+        private static string GetCancellationPrefix(CancellationKind cancellationKind)
+        {
+            return cancellationKind switch
+            {
+                CancellationKind.Player => "[Player] ",
+                CancellationKind.Owner => "[Owner] ",
+                _ => "[Reject] "
+            };
+        }
+
+        private static string BuildCancellationReason(string prefix, string reason)
+        {
+            var normalizedReason = reason.Trim();
+            // RULE: Validate the user's reason before adding the source prefix; never silently truncate it.
+            // TEAM-DECISION: D40 limits the user-supplied cancellation reason to 500 characters, matching RejectReason.
+            if (normalizedReason.Length == 0 || normalizedReason.Length > MaxCancellationReasonLength)
+                throw new ArgumentException(
+                    $"Cancellation reason must contain between 1 and {MaxCancellationReasonLength} characters.",
+                    nameof(reason));
+
+            return prefix + normalizedReason;
+        }
+
+        private static void EnsureMatchingCancellationPrefix(Bookings booking, string expectedPrefix)
+        {
+            var knownPrefixes = new[] { "[Player] ", "[Owner] ", "[Reject] " };
+            if (booking.CancellationReason is null
+                || !knownPrefixes.Any(prefix => booking.CancellationReason.StartsWith(prefix, StringComparison.Ordinal)))
+                throw new InvalidOperationException("The booking is already cancelled and has no recognized cancellation prefix; a refund retry is not allowed.");
+            if (!booking.CancellationReason.StartsWith(expectedPrefix, StringComparison.Ordinal))
+                throw new InvalidOperationException("The booking is already cancelled by someone else or for another reason.");
+        }
+
+        private static string? GetDisplayCancellationReason(string? reason)
+        {
+            if (reason is null)
+                return null;
+            foreach (var prefix in new[] { "[Player] ", "[Owner] ", "[Reject] " })
+            {
+                if (reason.StartsWith(prefix, StringComparison.Ordinal))
+                    return reason[prefix.Length..];
+            }
+            return reason;
+        }
+
+        private static string? TruncateRefundReason(string? reason)
+        {
+            const int maximumRefundReasonLength = 450;
+            return reason is { Length: > maximumRefundReasonLength }
+                ? reason[..maximumRefundReasonLength]
+                : reason;
+        }
+
+        private enum CancellationKind
+        {
+            Player,
+            Owner,
+            Rejection
         }
 
         private async Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation)
@@ -393,7 +774,7 @@ namespace SportManagement.Services.Implements
         private static void EnsurePlayerOwnsBooking(Bookings booking, Guid userId)
         {
             if (booking.UserId != userId)
-                throw new InvalidOperationException("Only the booking's player can update it.");
+                throw new InvalidOperationException("Only the booking's player can perform this operation.");
         }
 
         private static void EnsureOwnerAuthorization(Bookings booking, Guid ownerId)
@@ -503,7 +884,7 @@ namespace SportManagement.Services.Implements
                 CheckInCode = booking.CheckInCode,
                 CreatedAt = booking.CreatedAt ?? DateTime.MinValue,
                 CancelledAt = booking.CancelledAt,
-                CancellationReason = booking.CancellationReason
+                CancellationReason = GetDisplayCancellationReason(booking.CancellationReason)
             };
         }
 

@@ -10,7 +10,9 @@ namespace SportManagement.Models
         RecoveryRequired = 3,
         Completed = 4,
         Cancelled = 5,
-        Expired = 6
+        Expired = 6,
+        // TEAM-DECISION: D42 BookingStatus.NoShow = 7 added; no-show only changes the status and creates no refund (D34); any refund related to no-show belongs to RecoveryService later.
+        NoShow = 7
     }
     public class Bookings
     {
