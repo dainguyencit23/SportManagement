@@ -16,6 +16,11 @@ namespace SportManagement.Services.Implements;
 /// <summary>Implements VNPay payment creation, callback processing, expiry, and transaction reads.</summary>
 public sealed class PaymentService : IPaymentService
 {
+    // ASSUMPTION: Seven days covers delayed gateway success notifications while bounding recurring sweep work.
+    private const int SuccessfulPaymentSweepLookbackDays = 7;
+    private const int SuccessfulPaymentSweepBatchSize = 100;
+    private const int SuccessfulPaymentSweepMaximumBatches = 50;
+
     private readonly AppDbContext _context;
     private readonly IPaymentGateway _paymentGateway;
     private readonly IBookingService _bookingService;
@@ -287,7 +292,7 @@ public sealed class PaymentService : IPaymentService
                     decision.Result.PaymentId,
                     PaymentStatus.Succeeded,
                     decision.Result.GatewayResponseCode,
-                    "The late-payment refund could not be created.");
+                    "The successful payment could not be fully resolved.");
             }
         }
         if (decision.NotifyFailure)
@@ -315,80 +320,197 @@ public sealed class PaymentService : IPaymentService
         var changedCount = 0;
         foreach (var paymentId in paymentIds)
         {
-            var payment = await _context.Payments.AsNoTracking()
-                .FirstOrDefaultAsync(item => item.Id == paymentId);
-            if (payment == null
-                || payment.Status != PaymentStatus.Pending
-                || !payment.ExpiresAt.HasValue
-                || payment.ExpiresAt.Value > DateTime.UtcNow)
-            {
-                continue;
-            }
-            if (!payment.CreatedAt.HasValue || !payment.Amount.HasValue)
-            {
-                _logger.LogError("Overdue payment {PaymentId} is missing required gateway query data; it was skipped.", paymentId);
-                continue;
-            }
-
-            GatewayTransactionResult queryResult;
+            Guid? bookingId = null;
             try
             {
-                queryResult = await _paymentGateway.QueryAsync(new GatewayQueryRequest
+                var payment = await _context.Payments.AsNoTracking()
+                    .FirstOrDefaultAsync(item => item.Id == paymentId);
+                if (payment == null)
+                    continue;
+                bookingId = payment.BookingId;
+                if (payment.Status != PaymentStatus.Pending
+                    || !payment.ExpiresAt.HasValue
+                    || payment.ExpiresAt.Value > DateTime.UtcNow)
                 {
-                    MerchantReference = payment.Id.ToString("N"),
-                    TransactionDateUtc = AsUtc(payment.CreatedAt.Value)
-                });
+                    continue;
+                }
+                if (!payment.CreatedAt.HasValue || !payment.Amount.HasValue)
+                {
+                    _logger.LogError("Overdue payment {PaymentId} is missing required gateway query data; it was skipped.", paymentId);
+                    continue;
+                }
+
+                GatewayTransactionResult queryResult;
+                try
+                {
+                    queryResult = await _paymentGateway.QueryAsync(new GatewayQueryRequest
+                    {
+                        MerchantReference = payment.Id.ToString("N"),
+                        TransactionDateUtc = AsUtc(payment.CreatedAt.Value)
+                    });
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogError(exception, "Gateway query failed for overdue payment {PaymentId}; it was skipped.", paymentId);
+                    continue;
+                }
+
+                switch (queryResult.Status)
+                {
+                    case GatewayTransactionStatus.Succeeded:
+                        if (queryResult.Amount != payment.Amount)
+                        {
+                            _logger.LogError("Gateway amount for overdue payment {PaymentId} did not match the stored amount; it was left unchanged.", paymentId);
+                            break;
+                        }
+                        if (await ApplySuccessfulPaymentAsync(
+                            paymentId,
+                            queryResult.PaidAtUtc,
+                            queryResult.GatewayTransactionNo,
+                            queryResult.ResponseCode,
+                            allowExpired: true))
+                        {
+                            changedCount++;
+                            if (!await RunSuccessSideEffectsAsync(paymentId, notifyPaymentCompleted: true, logFailures: false))
+                            {
+                                _logger.LogWarning(
+                                    "Payment {PaymentId} succeeded but booking {BookingId} remains unresolved; it will be retried by the self-healing sweep.",
+                                    paymentId,
+                                    bookingId);
+                            }
+                        }
+                        break;
+
+                    case GatewayTransactionStatus.Failed:
+                        if (await ApplyFailedPaymentAsync(paymentId, queryResult.ResponseCode))
+                        {
+                            changedCount++;
+                            await NotifySafelyAsync(
+                                () => _notificationService.NotifyPaymentFailedAsync(paymentId),
+                                "payment failed",
+                                paymentId);
+                        }
+                        break;
+
+                    case GatewayTransactionStatus.Pending:
+                    case GatewayTransactionStatus.NotFound:
+                        if (await ApplyExpiredPaymentAsync(paymentId))
+                            changedCount++;
+                        break;
+
+                    default:
+                        _logger.LogError("Gateway returned unknown query status for payment {PaymentId}; it was skipped.", paymentId);
+                        break;
+                }
             }
             catch (Exception exception)
             {
-                _logger.LogError(exception, "Gateway query failed for overdue payment {PaymentId}; it was skipped.", paymentId);
-                continue;
-            }
-
-            switch (queryResult.Status)
-            {
-                case GatewayTransactionStatus.Succeeded:
-                    if (queryResult.Amount != payment.Amount)
-                    {
-                        _logger.LogError("Gateway amount for overdue payment {PaymentId} did not match the stored amount; it was left unchanged.", paymentId);
-                        break;
-                    }
-                    if (await ApplySuccessfulPaymentAsync(
-                        paymentId,
-                        queryResult.PaidAtUtc,
-                        queryResult.GatewayTransactionNo,
-                        queryResult.ResponseCode,
-                        allowExpired: true))
-                    {
-                        changedCount++;
-                        await RunSuccessSideEffectsAsync(paymentId, notifyPaymentCompleted: true);
-                    }
-                    break;
-
-                case GatewayTransactionStatus.Failed:
-                    if (await ApplyFailedPaymentAsync(paymentId, queryResult.ResponseCode))
-                    {
-                        changedCount++;
-                        await NotifySafelyAsync(
-                            () => _notificationService.NotifyPaymentFailedAsync(paymentId),
-                            "payment failed",
-                            paymentId);
-                    }
-                    break;
-
-                case GatewayTransactionStatus.Pending:
-                case GatewayTransactionStatus.NotFound:
-                    if (await ApplyExpiredPaymentAsync(paymentId))
-                        changedCount++;
-                    break;
-
-                default:
-                    _logger.LogError("Gateway returned unknown query status for payment {PaymentId}; it was skipped.", paymentId);
-                    break;
+                _logger.LogWarning(
+                    exception,
+                    "Expiry processing failed for payment {PaymentId} and booking {BookingId}; continuing to the next item.",
+                    paymentId,
+                    bookingId);
             }
         }
 
+        await RunSuccessfulPaymentSelfHealingSweepAsync();
         return changedCount;
+    }
+
+    private async Task<int> RunSuccessfulPaymentSelfHealingSweepAsync()
+    {
+        var now = DateTime.UtcNow;
+        var cutoff = now.AddDays(-SuccessfulPaymentSweepLookbackDays);
+        var lastProcessedId = Guid.Empty;
+        var batchCount = 0;
+        var resolvedCount = 0;
+
+        // TEAM-DECISION: D45 periodically retries recent successful payments whose booking side effects remain unresolved.
+        // RULE: Late-payment sweep candidates must have no refund rows for the booking, regardless of refund status.
+        // RULE: D24 refunds are VNPay-only, so the sweep does not retry unsupported payments.
+        while (batchCount < SuccessfulPaymentSweepMaximumBatches)
+        {
+            List<(Guid PaymentId, Guid BookingId)> candidates;
+            try
+            {
+                var rows = await _context.Payments
+                    .AsNoTracking()
+                    .Where(payment => payment.Status == PaymentStatus.Succeeded
+                        && payment.PaidAt.HasValue
+                        && payment.PaidAt.Value >= cutoff
+                        && payment.PaidAt.Value <= now
+                        && payment.Id.CompareTo(lastProcessedId) > 0
+                        && payment.Booking != null
+                        && (payment.Booking.Status == BookingStatus.Pending
+                            || (payment.PaymentMethod == PaymentMethod.VNPay
+                                && (payment.Booking.Status == BookingStatus.Cancelled
+                                    || payment.Booking.Status == BookingStatus.Expired)
+                                && !_context.Refunds.Any(refund => refund.Payment != null
+                                    && refund.Payment.BookingId == payment.BookingId))))
+                    .OrderBy(payment => payment.Id)
+                    .Select(payment => new { payment.Id, payment.BookingId })
+                    .Take(SuccessfulPaymentSweepBatchSize)
+                    .ToListAsync();
+                candidates = rows
+                    .Select(payment => (PaymentId: payment.Id, BookingId: payment.BookingId))
+                    .ToList();
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "The successful-payment self-healing sweep query failed.");
+                break;
+            }
+
+            if (candidates.Count == 0)
+                break;
+
+            batchCount++;
+            foreach (var candidate in candidates)
+            {
+                var paymentId = candidate.PaymentId;
+                var bookingId = candidate.BookingId;
+                lastProcessedId = paymentId;
+                try
+                {
+                    if (await RunSuccessSideEffectsAsync(
+                        paymentId,
+                        notifyPaymentCompleted: false,
+                        logFailures: false))
+                    {
+                        resolvedCount++;
+                    }
+                    else
+                    {
+                        _logger.LogWarning(
+                            "Self-healing could not resolve payment {PaymentId} and booking {BookingId}; it will be retried on the next run.",
+                            paymentId,
+                            bookingId);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogWarning(
+                        exception,
+                        "Self-healing failed for payment {PaymentId} and booking {BookingId}; it will be retried on the next run.",
+                        paymentId,
+                        bookingId);
+                }
+            }
+
+            if (candidates.Count < SuccessfulPaymentSweepBatchSize)
+                break;
+        }
+
+        if (resolvedCount > 0)
+        {
+            _logger.LogInformation("Successful-payment self-healing resolved {Count} payments.", resolvedCount);
+        }
+        else
+        {
+            _logger.LogDebug("Successful-payment self-healing resolved no payments.");
+        }
+
+        return resolvedCount;
     }
 
     /// <inheritdoc />
@@ -568,20 +690,30 @@ public sealed class PaymentService : IPaymentService
         });
     }
 
-    private async Task<bool> RunSuccessSideEffectsAsync(Guid paymentId, bool notifyPaymentCompleted)
+    private async Task<bool> RunSuccessSideEffectsAsync(
+        Guid paymentId,
+        bool notifyPaymentCompleted,
+        bool logFailures = true)
     {
         var (bookingId, bookingStatus) = await GetBookingStateForPaymentAsync(paymentId);
         if (IsLatePaymentBookingStatus(bookingStatus))
-            return await TryCreateLatePaymentRefundAsync(bookingId, paymentId);
+            return await TryCreateLatePaymentRefundAsync(bookingId, paymentId, logFailures);
 
-        var confirmationSucceeded = await TryConfirmBookingAsync(paymentId);
+        var confirmationSucceeded = await TryConfirmBookingAsync(paymentId, logFailures);
+        var isResolved = confirmationSucceeded
+            || bookingStatus is BookingStatus.Confirmed or BookingStatus.Completed;
         if (bookingStatus == BookingStatus.Pending && !confirmationSucceeded)
         {
-            // TEAM-DECISION: D41 rechecks a Pending booking once after failed confirmation to catch a concurrent cancellation or expiry.
+            // TEAM-DECISION: D45 preserves one D41 status recheck after failed confirmation to catch a concurrent cancellation or expiry.
             var (reloadedBookingId, reloadedStatus) = await GetBookingStateForPaymentAsync(paymentId);
             if (IsLatePaymentBookingStatus(reloadedStatus))
-                return await TryCreateLatePaymentRefundAsync(reloadedBookingId, paymentId);
+                return await TryCreateLatePaymentRefundAsync(reloadedBookingId, paymentId, logFailures);
+            isResolved = reloadedStatus is BookingStatus.Confirmed or BookingStatus.Completed;
         }
+
+        // RULE: A failed confirmation that leaves the booking Pending must remain retryable and must not notify success.
+        if (!isResolved)
+            return false;
 
         if (notifyPaymentCompleted)
         {
@@ -617,7 +749,7 @@ public sealed class PaymentService : IPaymentService
         return status is BookingStatus.Cancelled or BookingStatus.Expired;
     }
 
-    private async Task<bool> TryCreateLatePaymentRefundAsync(Guid bookingId, Guid paymentId)
+    private async Task<bool> TryCreateLatePaymentRefundAsync(Guid bookingId, Guid paymentId, bool logFailure = true)
     {
         try
         {
@@ -637,16 +769,19 @@ public sealed class PaymentService : IPaymentService
         }
         catch (Exception exception)
         {
-            _logger.LogCritical(
-                exception,
-                "Failed to create a late-payment refund for booking {BookingId} and payment {PaymentId}.",
-                bookingId,
-                paymentId);
+            if (logFailure)
+            {
+                _logger.LogCritical(
+                    exception,
+                    "Failed to create a late-payment refund for booking {BookingId} and payment {PaymentId}.",
+                    bookingId,
+                    paymentId);
+            }
             return false;
         }
     }
 
-    private async Task<bool> TryConfirmBookingAsync(Guid paymentId)
+    private async Task<bool> TryConfirmBookingAsync(Guid paymentId, bool logFailure = true)
     {
         try
         {
@@ -662,7 +797,8 @@ public sealed class PaymentService : IPaymentService
         }
         catch (Exception exception)
         {
-            _logger.LogError(exception, "Payment {PaymentId} succeeded, but its booking could not be confirmed.", paymentId);
+            if (logFailure)
+                _logger.LogError(exception, "Payment {PaymentId} succeeded, but its booking could not be confirmed.", paymentId);
             return false;
         }
     }

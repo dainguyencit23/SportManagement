@@ -16,18 +16,14 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ADDED: Rejects unsupported providers and prevents the mock from running outside Development.
+// RULE: Development keeps the existing Mock-only provider behavior; other environments use the unavailable adapter.
 var paymentGatewayProvider = builder.Configuration["PaymentGateway:Provider"] ?? "Mock";
-if (string.Equals(paymentGatewayProvider, "Mock", StringComparison.OrdinalIgnoreCase) &&
-    !builder.Environment.IsDevelopment())
-{
-    throw new InvalidOperationException("PaymentGateway:Provider=Mock is allowed only in Development.");
-}
-if (string.Equals(paymentGatewayProvider, "VnPaySandbox", StringComparison.OrdinalIgnoreCase))
+var useMockPaymentGateway = builder.Environment.IsDevelopment();
+if (useMockPaymentGateway && string.Equals(paymentGatewayProvider, "VnPaySandbox", StringComparison.OrdinalIgnoreCase))
 {
     throw new NotSupportedException("PaymentGateway:Provider=VnPaySandbox is not implemented yet.");
 }
-if (!string.Equals(paymentGatewayProvider, "Mock", StringComparison.OrdinalIgnoreCase))
+if (useMockPaymentGateway && !string.Equals(paymentGatewayProvider, "Mock", StringComparison.OrdinalIgnoreCase))
 {
     throw new InvalidOperationException($"Unsupported PaymentGateway:Provider '{paymentGatewayProvider}'.");
 }
@@ -104,7 +100,14 @@ builder.Services.Configure<PaymentOptions>(
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<InMemoryGatewayTransactionStore>();
 builder.Services.AddSingleton<MockVnPayGateway>();
-builder.Services.AddSingleton<IPaymentGateway>(services => services.GetRequiredService<MockVnPayGateway>());
+if (useMockPaymentGateway)
+{
+    builder.Services.AddSingleton<IPaymentGateway>(services => services.GetRequiredService<MockVnPayGateway>());
+}
+else
+{
+    builder.Services.AddSingleton<IPaymentGateway, UnavailablePaymentGateway>();
+}
 
 builder.Services.AddScoped<ISportCenterService, SportCenterService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
@@ -224,6 +227,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 });
 builder.Services.AddAuthorization();
 var app = builder.Build();
+if (!useMockPaymentGateway)
+    app.Logger.LogWarning("No production payment gateway is configured; payments are unavailable in this environment.");
 // Test Connecton
 using (var scope = app.Services.CreateScope())
 {
