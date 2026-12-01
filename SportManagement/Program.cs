@@ -93,6 +93,9 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<IRefundService, RefundService>();
+builder.Services.Configure<RefundPolicyOptions>(
+    builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
 
 // ADDED: Registers the singleton mock transaction store and adapter; the mock page is discovered by existing MapControllers.
 builder.Services.AddHttpClient();
