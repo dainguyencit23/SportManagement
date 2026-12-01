@@ -317,6 +317,9 @@ public partial class AppDbContext : DbContext
                 .HasDefaultValueSql("getutcdate()");
 
             entity.Property(e => e.PaidAt).HasColumnType("datetime");
+            entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
+            entity.Property(e => e.GatewayTransactionNo).HasMaxLength(100);
+            entity.Property(e => e.GatewayResponseCode).HasMaxLength(20);
 
             entity.HasOne(d => d.Booking)
                 .WithMany(p => p.Payments)
@@ -429,6 +432,10 @@ public partial class AppDbContext : DbContext
                 .IsRequired();
 
             entity.Property(e => e.RefundedAt).HasColumnType("datetime");
+            entity.Property(e => e.GatewayTransactionNo).HasMaxLength(100);
+            entity.Property(e => e.GatewayResponseCode).HasMaxLength(20);
+            entity.Property(e => e.ReviewedAt).HasColumnType("datetime");
+            entity.Property(e => e.RejectReason).HasMaxLength(500);
 
             entity.HasIndex(e => new
             {
@@ -441,6 +448,13 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.PaymentId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_Refunds_Payments");
+
+            entity.HasOne(d => d.Reviewer)
+                .WithMany()
+                .HasForeignKey(d => d.ReviewedBy)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_Refunds_Users_ReviewedBy");
         });
 
         // RecoveryOptions

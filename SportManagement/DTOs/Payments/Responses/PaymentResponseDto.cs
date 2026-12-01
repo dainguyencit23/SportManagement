@@ -11,6 +11,10 @@ namespace SportManagement.DTOs.Payments.Responses
         public PaymentStatus Status { get; set; }
         public DateTime? PaidAt { get; set; }
         public DateTime CreatedAt { get; set; }
+        // ADDED: Expiration and gateway metadata.
+        public DateTime? ExpiresAt { get; set; }
+        public string? GatewayTransactionNo { get; set; }
+        public string? GatewayResponseCode { get; set; }
     }
 }
 

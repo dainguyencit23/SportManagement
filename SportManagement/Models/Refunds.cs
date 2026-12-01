@@ -8,7 +8,10 @@ namespace SportManagement.Models
         Pending = 1,
         Processing = 2,
         Succeeded = 3,
-        Failed = 4
+        Failed = 4,
+        // ADDED: Owner review outcomes.
+        Approved = 5,
+        Rejected = 6
     }
 
     public class Refund
@@ -24,6 +27,17 @@ namespace SportManagement.Models
 
         [StringLength(500)]
         public string? Reason { get; set; }
+        // ADDED: Gateway and owner review metadata.
+        [StringLength(100)]
+        public string? GatewayTransactionNo { get; set; }
+        [StringLength(20)]
+        public string? GatewayResponseCode { get; set; }
+        public Guid? ReviewedBy { get; set; }
+        [ForeignKey(nameof(ReviewedBy))]
+        public virtual Users? Reviewer { get; set; }
+        public DateTime? ReviewedAt { get; set; }
+        [StringLength(500)]
+        public string? RejectReason { get; set; }
         [Required]
         public RefundStatus Status { get; set; } = RefundStatus.Pending;
         public DateTime? RefundedAt { get; set; }
