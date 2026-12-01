@@ -208,7 +208,7 @@ namespace SportManagement.Repositories.Implements
                             && (u.Status == UserStatus.Active || u.Status == UserStatus.Pending)
                             && u.ResetCodeHash == codeHash
                             && u.ResetCodeExpiresAt > nowUtc
-                            && u.ResetCodeAttempts<maxAttempts)
+                            && u.ResetCodeAttempts <= maxAttempts)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(u => u.ResetCodeHash, (string?)null)
                     .SetProperty(u => u.ResetCodeExpiresAt, (DateTime?)null)
