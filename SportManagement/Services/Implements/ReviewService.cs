@@ -124,7 +124,7 @@ namespace SportManagement.Services.Implements
 
         public async Task<PagedResultDto<ReviewResponseDto>> GetBySportCenterForOwnerAsync(Guid sportCenterId, Guid ownerId, int? rating, string? keyword, PaginationParams parameters)
         {
-            await EnsureUserIsActiveAsync(ownerId);
+            await RoleGuard.RequireActiveAsync(_userRepository, ownerId, "Owner", "Your account is not approved to view sport center reviews.");
             EnsureRatingFilterIsValid(rating);
 
             _ = await _sportCenterRepository.GetByIdAndOwnerAsync(sportCenterId, ownerId) ?? throw new KeyNotFoundException("Sport center not found or you do not own this center.");

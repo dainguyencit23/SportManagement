@@ -231,7 +231,7 @@ namespace SportManagement.Services.Implements
 
             var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
-            if (!await _userRepo.TrySetResetCodeAsync(user.Id, HashPasscode(user.Id, code), expiresAt, cooldownThreshold, maxAttempts))
+            if (!await _userRepo.TrySetResetCodeAsync(user.Id, HashPasscode(user.Id, code), expiresAt, cooldownThreshold))
                 return; // đang trong cooldown, request khác đã gửi mã
 
             try

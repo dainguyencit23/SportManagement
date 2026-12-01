@@ -175,10 +175,7 @@ namespace SportManagement.Services.Implements
             else
             {
                 // TEAM-DECISION: Non-Pending bookings use stored TotalPrice because current rates can change after payment (Figure 21).
-                if (!booking.TotalPrice.HasValue)
-                    throw new InvalidOperationException("The booking has no stored total price to validate.");
-
-                actualAmount = RoundMoney(booking.TotalPrice.Value);
+                actualAmount = RoundMoney(booking.TotalPrice);
             }
 
             var roundedExpectedAmount = RoundMoney(expectedAmount);
@@ -375,14 +372,16 @@ namespace SportManagement.Services.Implements
         private static List<(Guid ServiceId, int Quantity)> GetBookingServiceQuantities(IEnumerable<BookingServices> bookingServices)
         {
             var items = bookingServices.ToList();
-            if (items.Any(item => !item.Quantity.HasValue || item.Quantity.Value <= 0))
+
+            if (items.Any(item => item.Quantity <= 0))
                 throw new InvalidOperationException("Booking service quantities must be positive.");
 
             return items.GroupBy(item => item.ServiceId)
-                .Select(group => (ServiceId: group.Key, Quantity: group.Sum(item => item.Quantity!.Value)))
+                .Select(group => (
+                    ServiceId: group.Key,
+                    Quantity: group.Sum(item => item.Quantity)))
                 .ToList();
         }
-
         /// <summary>Applies the single monetary rounding rule used by all pricing calculations and comparisons.</summary>
         // RULE: Unit prices stay unrounded; each line total is rounded once; totals are sums of rounded lines.
         private static decimal RoundMoney(decimal amount)

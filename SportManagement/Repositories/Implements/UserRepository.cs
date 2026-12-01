@@ -201,13 +201,14 @@ namespace SportManagement.Repositories.Implements
         }
 
         // Lượt hiện tại đã được tính ở TryReserveResetAttemptAsync nên dùng <= maxAttempts.
-        public async Task<bool> TryConsumeResetCodeAsync(Guid userId, string codeHash, DateTime nowUtc)
+        public async Task<bool> TryConsumeResetCodeAsync(Guid userId, string codeHash, DateTime nowUtc, int maxAttempts)
         {
             var affected = await _context.Users
                 .Where(u => u.Id == userId
                             && (u.Status == UserStatus.Active || u.Status == UserStatus.Pending)
                             && u.ResetCodeHash == codeHash
-                            && u.ResetCodeExpiresAt > nowUtc)
+                            && u.ResetCodeExpiresAt > nowUtc
+                            && u.ResetCodeAttempts<maxAttempts)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(u => u.ResetCodeHash, (string?)null)
                     .SetProperty(u => u.ResetCodeExpiresAt, (DateTime?)null)

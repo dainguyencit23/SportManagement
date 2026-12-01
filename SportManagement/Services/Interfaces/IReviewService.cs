@@ -1,6 +1,6 @@
 ﻿using SportManagement.DTOs.Page;
 using SportManagement.DTOs.Reviews;
-using SportManagement.Repositories.Interfaces;   
+using SportManagement.Repositories.Interfaces;
 
 namespace SportManagement.Services.Interfaces
 {
@@ -15,8 +15,7 @@ namespace SportManagement.Services.Interfaces
         Task<ReviewResponseDto> UpdateAsync(Guid reviewId, Guid userId, UpdateReviewDto request);
         Task DeleteAsync(Guid reviewId, Guid userId);
 
-        Task<PagedResultDto<ReviewResponseDto>> GetBySportCenterForOwnerAsync(
-            Guid sportCenterId, Guid ownerId, int? rating, string? keyword, PaginationParams parameters);
+        Task<PagedResultDto<ReviewResponseDto>> GetBySportCenterForOwnerAsync(Guid sportCenterId, Guid ownerId, int? rating, string? keyword, PaginationParams parameters);
 
         Task ModerateDeleteAsync(Guid reviewId, Guid adminId);
     }
