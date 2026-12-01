@@ -123,6 +123,10 @@ public sealed class MockVnPayGateway : IPaymentGateway
         if (!VnPaySignature.VerifyCallbackSignature(parameters, _options.HashSecret))
             return Task.FromResult(new GatewayCallbackResult { IsSignatureValid = false });
 
+        // ADDED: A valid signature is not sufficient if it targets a different merchant account.
+        if (!string.Equals(GetParameter(parameters, "vnp_TmnCode"), _options.TmnCode, StringComparison.Ordinal))
+            return Task.FromResult(new GatewayCallbackResult { IsSignatureValid = false });
+
         var result = new GatewayCallbackResult
         {
             IsSignatureValid = true,
@@ -255,10 +259,13 @@ public sealed class MockVnPayGateway : IPaymentGateway
         {
             if (_store.TryGetRefund(request.RefundId, out var previousRefund))
             {
-                // RULE: Identical RefundId parameters return the original result; a changed merchant, amount, or full flag gets 94.
+                // RULE: Identical RefundId parameters return the original result; changed refund identity gets 94.
+                // ADDED: Replay identity also includes the original gateway transaction number and payment date.
                 if (!string.Equals(previousRefund!.MerchantReference, request.MerchantReference, StringComparison.Ordinal) ||
                     previousRefund.Amount != request.Amount ||
-                    previousRefund.IsFullRefund != request.IsFullRefund)
+                    previousRefund.IsFullRefund != request.IsFullRefund ||
+                    !string.Equals(previousRefund.GatewayTransactionNo, normalizedRequest.GatewayTransactionNo, StringComparison.Ordinal) ||
+                    previousRefund.TransactionDateUtc != normalizedRequest.TransactionDateUtc)
                 {
                     return Task.FromResult(new GatewayRefundResult
                     {

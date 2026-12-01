@@ -82,6 +82,8 @@ public sealed class InMemoryGatewayTransactionStore
         _refunds.TryAdd(request.RefundId, new StoredGatewayRefund
         {
             MerchantReference = request.MerchantReference,
+            // ADDED: Keep the original gateway transaction binding so RefundId replay cannot cross transactions.
+            GatewayTransactionNo = request.GatewayTransactionNo,
             TransactionDateUtc = request.TransactionDateUtc,
             Amount = request.Amount,
             IsFullRefund = request.IsFullRefund,
@@ -110,6 +112,10 @@ public sealed class StoredGatewayRefund
 {
     /// <summary>Gets the original merchant reference used for refund identity validation.</summary>
     public string MerchantReference { get; init; } = string.Empty;
+
+    /// <summary>Gets the original gateway transaction number bound to this refund ID.</summary>
+    // ADDED: Preserve this value for complete refund replay identity checks.
+    public string GatewayTransactionNo { get; init; } = string.Empty;
 
     /// <summary>Gets the original payment creation time normalized to UTC.</summary>
     public DateTime TransactionDateUtc { get; init; }
