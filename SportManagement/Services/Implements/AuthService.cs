@@ -196,8 +196,11 @@ namespace SportManagement.Services.Implements
             EnsureAccountAllowed(user);
 
             var (newRefreshToken, newHash) = GenerateRefreshToken();
-            var rotated = await _userRepo.TryRotateRefreshTokenAsync(
-                user.Id, oldHash, newHash, DateTime.UtcNow.AddDays(RefreshTokenDays));
+            var rotated = await _userRepo.TryRotateRefreshTokenAsync(user.Id, oldHash, newHash, DateTime.UtcNow.AddDays(RefreshTokenDays));
+
+            if (!rotated)
+                throw new UnauthorizedAccessException("Invalid refresh token. Please log in again.");
+
             return BuildLoginResponse(user, newRefreshToken);
         }
 
