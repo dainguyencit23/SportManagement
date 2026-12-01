@@ -201,14 +201,13 @@ namespace SportManagement.Repositories.Implements
         }
 
         // Lượt hiện tại đã được tính ở TryReserveResetAttemptAsync nên dùng <= maxAttempts.
-        public async Task<bool> TryConsumeResetCodeAsync(Guid userId, string codeHash, DateTime nowUtc, int maxAttempts)
+        public async Task<bool> TryConsumeResetCodeAsync(Guid userId, string codeHash, DateTime nowUtc)
         {
             var affected = await _context.Users
                 .Where(u => u.Id == userId
                             && (u.Status == UserStatus.Active || u.Status == UserStatus.Pending)
                             && u.ResetCodeHash == codeHash
-                            && u.ResetCodeExpiresAt > nowUtc
-                            && u.ResetCodeAttempts <= maxAttempts)
+                            && u.ResetCodeExpiresAt > nowUtc)
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(u => u.ResetCodeHash, (string?)null)
                     .SetProperty(u => u.ResetCodeExpiresAt, (DateTime?)null)
@@ -218,15 +217,14 @@ namespace SportManagement.Repositories.Implements
         }
         // Chỉ ghi mã mới nếu chưa có mã, hoặc mã cũ đã qua thời gian cooldown.
         // Một câu UPDATE có điều kiện nên request song song chỉ có 1 request thắng.
-        public async Task<bool> TrySetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt, DateTime cooldownThreshold, int maxAttempts)
+        public async Task<bool> TrySetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt, DateTime cooldownThreshold)
         {
             var affected = await _context.Users
                 .Where(u => u.Id == userId
                             && (u.Status == UserStatus.Active || u.Status == UserStatus.Pending)
                             && (u.ResetCodeHash == null
                                 || u.ResetCodeExpiresAt == null
-                                || u.ResetCodeExpiresAt <= cooldownThreshold
-                                || u.ResetCodeAttempts >= maxAttempts))
+                                || u.ResetCodeExpiresAt <= cooldownThreshold))
                 .ExecuteUpdateAsync(s => s
                     .SetProperty(u => u.ResetCodeHash, codeHash)
                     .SetProperty(u => u.ResetCodeExpiresAt, expiresAt)
