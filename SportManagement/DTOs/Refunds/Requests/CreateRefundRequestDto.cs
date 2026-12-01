@@ -24,7 +24,10 @@ public enum RefundInitiatorType
     OwnerCancellation = 6,
 
     /// <summary>The sport-center owner rejected the booking.</summary>
-    OwnerRejection = 7
+    OwnerRejection = 7,
+
+    /// <summary>A successful payment arrived after the booking was cancelled or expired.</summary>
+    LatePayment = 8
 }
 
 /// <summary>Describes a booking refund request whose amount is calculated by the service.</summary>

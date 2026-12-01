@@ -6,6 +6,7 @@ using SportManagement.Data;
 using SportManagement.DTOs.Page;
 using SportManagement.DTOs.Payments.Gateway;
 using SportManagement.DTOs.Payments.Responses;
+using SportManagement.DTOs.Refunds.Requests;
 using SportManagement.Models;
 using SportManagement.Services.Exceptions;
 using SportManagement.Services.Interfaces;
@@ -18,14 +19,16 @@ public sealed class PaymentService : IPaymentService
     private readonly AppDbContext _context;
     private readonly IPaymentGateway _paymentGateway;
     private readonly IBookingService _bookingService;
+    private readonly IRefundService _refundService;
     private readonly INotificationService _notificationService;
     private readonly ILogger<PaymentService> _logger;
     private readonly PaymentOptions _options;
 
-    /// <summary>Initializes the payment service with database, gateway, booking, notification, and payment settings.</summary>
+    /// <summary>Initializes the payment service with database, gateway, booking, refund, notification, and payment settings.</summary>
     /// <param name="context">The application database context.</param>
     /// <param name="paymentGateway">The payment gateway adapter.</param>
     /// <param name="bookingService">The booking service used to confirm successful payments.</param>
+    /// <param name="refundService">The refund service used for payments received after booking cancellation or expiry.</param>
     /// <param name="notificationService">The notification service.</param>
     /// <param name="options">The configured payment expiry options.</param>
     /// <param name="logger">The service logger.</param>
@@ -33,6 +36,7 @@ public sealed class PaymentService : IPaymentService
         AppDbContext context,
         IPaymentGateway paymentGateway,
         IBookingService bookingService,
+        IRefundService refundService,
         INotificationService notificationService,
         IOptions<PaymentOptions> options,
         ILogger<PaymentService> logger)
@@ -40,6 +44,7 @@ public sealed class PaymentService : IPaymentService
         _context = context;
         _paymentGateway = paymentGateway;
         _bookingService = bookingService;
+        _refundService = refundService;
         _notificationService = notificationService;
         _logger = logger;
         _options = options?.Value ?? throw new InvalidOperationException("Payment configuration is required.");
@@ -270,13 +275,21 @@ public sealed class PaymentService : IPaymentService
                 "The payment failed."), false, true, false);
         });
 
-        if (decision.RetryConfirmation)
+        if (decision.RetryConfirmation || decision.ApplySuccess)
         {
-            // TEAM-DECISION: D31 retries booking confirmation on a verified duplicate success callback without resending the payment notification.
-            await TryConfirmBookingAsync(decision.Result.PaymentId!.Value);
+            // ASSUMPTION: success side effects run only after the payment-state transaction has committed.
+            if (!await RunSuccessSideEffectsAsync(
+                    decision.Result.PaymentId!.Value,
+                    decision.ApplySuccess))
+            {
+                return CallbackResult(
+                    PaymentCallbackOutcome.Error,
+                    decision.Result.PaymentId,
+                    PaymentStatus.Succeeded,
+                    decision.Result.GatewayResponseCode,
+                    "The late-payment refund could not be created.");
+            }
         }
-        if (decision.ApplySuccess)
-            await RunSuccessSideEffectsAsync(decision.Result.PaymentId!.Value);
         if (decision.NotifyFailure)
             await NotifySafelyAsync(
                 () => _notificationService.NotifyPaymentFailedAsync(decision.Result.PaymentId!.Value),
@@ -348,7 +361,7 @@ public sealed class PaymentService : IPaymentService
                         allowExpired: true))
                     {
                         changedCount++;
-                        await RunSuccessSideEffectsAsync(paymentId);
+                        await RunSuccessSideEffectsAsync(paymentId, notifyPaymentCompleted: true);
                     }
                     break;
 
@@ -555,17 +568,85 @@ public sealed class PaymentService : IPaymentService
         });
     }
 
-    private async Task RunSuccessSideEffectsAsync(Guid paymentId)
+    private async Task<bool> RunSuccessSideEffectsAsync(Guid paymentId, bool notifyPaymentCompleted)
     {
-        await TryConfirmBookingAsync(paymentId);
+        var (bookingId, bookingStatus) = await GetBookingStateForPaymentAsync(paymentId);
+        if (IsLatePaymentBookingStatus(bookingStatus))
+            return await TryCreateLatePaymentRefundAsync(bookingId, paymentId);
 
-        await NotifySafelyAsync(
-            () => _notificationService.NotifyPaymentCompletedAsync(paymentId),
-            "payment completed",
-            paymentId);
+        var confirmationSucceeded = await TryConfirmBookingAsync(paymentId);
+        if (bookingStatus == BookingStatus.Pending && !confirmationSucceeded)
+        {
+            // TEAM-DECISION: D41 rechecks a Pending booking once after failed confirmation to catch a concurrent cancellation or expiry.
+            var (reloadedBookingId, reloadedStatus) = await GetBookingStateForPaymentAsync(paymentId);
+            if (IsLatePaymentBookingStatus(reloadedStatus))
+                return await TryCreateLatePaymentRefundAsync(reloadedBookingId, paymentId);
+        }
+
+        if (notifyPaymentCompleted)
+        {
+            await NotifySafelyAsync(
+                () => _notificationService.NotifyPaymentCompletedAsync(paymentId),
+                "payment completed",
+                paymentId);
+        }
+
+        return true;
     }
 
-    private async Task TryConfirmBookingAsync(Guid paymentId)
+    private async Task<(Guid BookingId, BookingStatus? Status)> GetBookingStateForPaymentAsync(Guid paymentId)
+    {
+        var bookingId = await _context.Payments
+            .AsNoTracking()
+            .Where(item => item.Id == paymentId)
+            .Select(item => item.BookingId)
+            .FirstOrDefaultAsync();
+        if (bookingId == Guid.Empty)
+            return (Guid.Empty, null);
+
+        var status = await _context.Bookings
+            .AsNoTracking()
+            .Where(item => item.Id == bookingId)
+            .Select(item => (BookingStatus?)item.Status)
+            .FirstOrDefaultAsync();
+        return (bookingId, status);
+    }
+
+    private static bool IsLatePaymentBookingStatus(BookingStatus? status)
+    {
+        return status is BookingStatus.Cancelled or BookingStatus.Expired;
+    }
+
+    private async Task<bool> TryCreateLatePaymentRefundAsync(Guid bookingId, Guid paymentId)
+    {
+        try
+        {
+            // RULE: NetPaid <= 0 means the late payment has already been fully accounted for by existing refunds.
+            var netPaid = await _refundService.GetNetPaidAsync(bookingId);
+            if (netPaid <= 0m)
+                return true;
+
+            // TEAM-DECISION: D41 refunds the full remaining NetPaid amount for a late payment without a player initiator.
+            await _refundService.CreateAsync(null, new CreateRefundRequestDto
+            {
+                BookingId = bookingId,
+                InitiatorType = RefundInitiatorType.LatePayment,
+                Reason = "Payment received after the booking was cancelled or expired."
+            });
+            return true;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogCritical(
+                exception,
+                "Failed to create a late-payment refund for booking {BookingId} and payment {PaymentId}.",
+                bookingId,
+                paymentId);
+            return false;
+        }
+    }
+
+    private async Task<bool> TryConfirmBookingAsync(Guid paymentId)
     {
         try
         {
@@ -577,10 +658,12 @@ public sealed class PaymentService : IPaymentService
             if (bookingId == Guid.Empty)
                 throw new KeyNotFoundException("The successful payment's booking could not be determined.");
             await _bookingService.ConfirmAfterPaymentAsync(bookingId);
+            return true;
         }
         catch (Exception exception)
         {
             _logger.LogError(exception, "Payment {PaymentId} succeeded, but its booking could not be confirmed.", paymentId);
+            return false;
         }
     }
 

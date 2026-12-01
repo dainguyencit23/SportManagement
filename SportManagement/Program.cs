@@ -119,6 +119,9 @@ builder.Services.Configure<HoldSlotOptions>(
 // ADDED: Binds the VNPay-shaped mock and future sandbox settings from PaymentGateway.
 builder.Services.Configure<VnPayOptions>(
     builder.Configuration.GetSection("PaymentGateway"));
+builder.Services.Configure<SportManagement.Services.BackgroundJobs.BackgroundJobsOptions>(
+    builder.Configuration.GetSection(SportManagement.Services.BackgroundJobs.BackgroundJobsOptions.SectionName));
+builder.Services.AddHostedService<SportManagement.Services.BackgroundJobs.BackgroundJobsService>();
 
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
 {

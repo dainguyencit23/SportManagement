@@ -67,6 +67,10 @@ namespace SportManagement.Services.Interfaces
         /// <returns>The booking details.</returns>
         Task<BookingDetailDto> MarkNoShowAsync(Guid bookingId, Guid ownerId);
 
+        /// <summary>Expires unpaid Pending bookings whose first slot has already started.</summary>
+        /// <returns>The number of bookings changed to Expired.</returns>
+        Task<int> ExpireUnpaidPendingAsync();
+
         /// <summary>Cancels a Pending or Confirmed booking for its player and requests any eligible refund.</summary>
         /// <param name="bookingId">The booking identifier.</param>
         /// <param name="userId">The booking player's identifier.</param>

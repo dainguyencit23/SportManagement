@@ -378,6 +378,125 @@ namespace SportManagement.Services.Implements
         }
 
         /// <inheritdoc />
+        public async Task<int> ExpireUnpaidPendingAsync()
+        {
+            const int batchSize = 100;
+            const int maximumBatches = 50;
+            var lastProcessedId = Guid.Empty;
+            var expiredCount = 0;
+            var batchCount = 0;
+
+            while (batchCount < maximumBatches)
+            {
+                var now = DateTime.Now;
+                var candidateIds = await _context.Bookings
+                    .AsNoTracking()
+                    .Where(booking => booking.Status == BookingStatus.Pending
+                        && booking.Id.CompareTo(lastProcessedId) > 0
+                        && (!booking.BookingDate.HasValue
+                            || !booking.BookingSlots.Any(bookingSlot => bookingSlot.Slot != null
+                                && bookingSlot.Slot.StartTime.HasValue)
+                            || booking.BookingDate.Value < DateOnly.FromDateTime(now)
+                            || (booking.BookingDate.Value == DateOnly.FromDateTime(now)
+                                && booking.BookingSlots.Any(bookingSlot => bookingSlot.Slot != null
+                                    && bookingSlot.Slot.StartTime.HasValue
+                                    && bookingSlot.Slot.StartTime.Value < TimeOnly.FromDateTime(now)))))
+                    .OrderBy(booking => booking.Id)
+                    .Select(booking => booking.Id)
+                    .Take(batchSize)
+                    .ToListAsync();
+
+                if (candidateIds.Count == 0)
+                    break;
+
+                batchCount++;
+                foreach (var bookingId in candidateIds)
+                {
+                    lastProcessedId = bookingId;
+                    try
+                    {
+                        var expired = await ExecuteSerializableTransactionAsync(async () =>
+                        {
+                            var booking = await _bookingRepo.GetByIdAsync(bookingId);
+                            if (booking is null)
+                                return false;
+
+                            await _context.Entry(booking).ReloadAsync();
+                            if (booking.Status != BookingStatus.Pending)
+                                return false;
+                            if (!booking.BookingDate.HasValue)
+                            {
+                                _logger.LogDebug("Pending booking {BookingId} has no date and was skipped during expiry.", bookingId);
+                                return false;
+                            }
+                            if (booking.BookingSlots.Count == 0)
+                            {
+                                _logger.LogDebug("Pending booking {BookingId} has no slots and was skipped during expiry.", bookingId);
+                                return false;
+                            }
+
+                            DateTime firstSlotStart;
+                            try
+                            {
+                                firstSlotStart = GetBookingStartTime(booking);
+                            }
+                            catch (InvalidOperationException)
+                            {
+                                _logger.LogDebug("Pending booking {BookingId} has no slot start time and was skipped during expiry.", bookingId);
+                                return false;
+                            }
+
+                            if (firstSlotStart >= DateTime.Now)
+                                return false;
+
+                            // ASSUMPTION: duplicated from RefundService.GetNetPaidAsync because BookingService must not call IRefundService inside a transaction; keep in sync (D13).
+                            var successfulPayments = await _context.Payments
+                                .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
+                                .Select(payment => payment.Amount ?? 0m)
+                                .ToListAsync();
+                            if (successfulPayments.Count > 1)
+                                throw new InvalidOperationException($"Booking {bookingId} has more than one Succeeded payment; this is a data inconsistency.");
+                            var paid = successfulPayments.Sum();
+                            var refunded = await _context.Refunds
+                                .Where(refund => refund.Payment != null
+                                    && refund.Payment.BookingId == bookingId
+                                    && refund.Status != RefundStatus.Rejected)
+                                .SumAsync(refund => (decimal?)refund.Amount) ?? 0m;
+                            if (paid - refunded > 0m)
+                            {
+                                _logger.LogCritical("Pending booking {BookingId} has positive NetPaid and was not expired.", bookingId);
+                                return false;
+                            }
+
+                            booking.Status = BookingStatus.Expired;
+                            await _bookingRepo.UpdateAsync(booking);
+                            return true;
+                        });
+
+                        if (expired)
+                            expiredCount++;
+                    }
+                    catch (ConcurrencyConflictException exception)
+                    {
+                        _logger.LogWarning(exception, "Concurrency conflict while expiring pending booking {BookingId}; it will be retried on the next run.", bookingId);
+                    }
+                    catch (Exception exception)
+                    {
+                        _logger.LogError(exception, "Failed to expire pending booking {BookingId}; other bookings will continue.", bookingId);
+                    }
+                }
+
+                if (candidateIds.Count < batchSize)
+                    break;
+            }
+
+            if (batchCount == maximumBatches)
+                _logger.LogWarning("Pending booking expiry reached its per-run limit of {MaximumBatches} batches.", maximumBatches);
+
+            return expiredCount;
+        }
+
+        /// <inheritdoc />
         public Task<BookingDetailDto> CancelAsync(Guid bookingId, Guid userId, string reason)
         {
             return CancelBookingAsync(bookingId, userId, reason, CancellationKind.Player);
