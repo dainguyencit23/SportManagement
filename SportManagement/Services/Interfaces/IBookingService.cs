@@ -1,0 +1,59 @@
+using SportManagement.DTOs.Bookings.Requests;
+using SportManagement.DTOs.Bookings.Responses;
+using SportManagement.DTOs.Page;
+
+namespace SportManagement.Services.Interfaces
+{
+    /// <summary>Creates, reads, updates, and advances booking records.</summary>
+    public interface IBookingService
+    {
+        /// <summary>Creates a Pending booking, its slots, and requested extras.</summary>
+        /// <param name="userId">The player creating the booking.</param>
+        /// <param name="request">The requested field, date, slots, and extras.</param>
+        /// <returns>The created booking details.</returns>
+        Task<BookingDetailDto> CreateAsync(Guid userId, CreateBookingDto request);
+
+        /// <summary>Gets booking details when the requester is the player or sport-center owner.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="requesterId">The requesting player's or sport-center owner's identifier.</param>
+        /// <returns>The booking details.</returns>
+        Task<BookingDetailDto> GetByIdAsync(Guid bookingId, Guid requesterId);
+
+        /// <summary>Gets a user's bookings in pages.</summary>
+        /// <param name="userId">The player identifier.</param>
+        /// <param name="pagination">The requested page and page size.</param>
+        /// <returns>A page of booking responses.</returns>
+        Task<PagedResultDto<BookingResponseDto>> GetByUserAsync(Guid userId, PaginationParams pagination);
+
+        /// <summary>Gets all bookings in pages.</summary>
+        /// <param name="pagination">The requested page and page size.</param>
+        /// <returns>A page of booking responses.</returns>
+        Task<PagedResultDto<BookingResponseDto>> GetAllAsync(PaginationParams pagination);
+
+        /// <summary>Updates a Pending booking owned by the player.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="userId">The owning player's identifier.</param>
+        /// <param name="request">The requested booking changes.</param>
+        /// <returns>The updated booking details.</returns>
+        Task<BookingDetailDto> UpdateAsync(Guid bookingId, Guid userId, UpdateBookingDto request);
+
+        /// <summary>Confirms a Pending booking for its sport-center owner.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="ownerId">The sport-center owner's identifier.</param>
+        /// <returns>The confirmed booking details.</returns>
+        Task<BookingDetailDto> ConfirmAsync(Guid bookingId, Guid ownerId);
+
+        /// <summary>Completes a Confirmed booking after its last slot has ended.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="ownerId">The sport-center owner's identifier.</param>
+        /// <returns>The completed booking details.</returns>
+        Task<BookingDetailDto> CompleteAsync(Guid bookingId, Guid ownerId);
+
+        /// <summary>Validates an owner's check-in code, which is valid only while the booking's last slot has NOT yet ended.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <param name="ownerId">The sport-center owner's identifier.</param>
+        /// <param name="checkInCode">The submitted check-in code.</param>
+        /// <returns>The booking response; no check-in state is persisted.</returns>
+        Task<BookingResponseDto> CheckInAsync(Guid bookingId, Guid ownerId, string checkInCode);
+    }
+}

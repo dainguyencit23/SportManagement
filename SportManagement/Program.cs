@@ -92,6 +92,7 @@ builder.Services.AddScoped<IBookingExtraService, BookingExtraService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
 
 // ADDED: Registers the singleton mock transaction store and adapter; the mock page is discovered by existing MapControllers.
 builder.Services.AddHttpClient();
