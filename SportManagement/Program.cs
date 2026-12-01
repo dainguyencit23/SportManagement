@@ -96,6 +96,9 @@ builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
 builder.Services.Configure<RefundPolicyOptions>(
     builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.Configure<PaymentOptions>(
+    builder.Configuration.GetSection(PaymentOptions.SectionName));
 
 // ADDED: Registers the singleton mock transaction store and adapter; the mock page is discovered by existing MapControllers.
 builder.Services.AddHttpClient();
@@ -105,7 +108,6 @@ builder.Services.AddSingleton<IPaymentGateway>(services => services.GetRequiredS
 
 builder.Services.AddScoped<ISportCenterService, SportCenterService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
-builder.Services.AddScoped<IRefundService, RefundService>();
 builder.Services.AddScoped<IRecoveryService, RecoveryService>();
 
 // Email configuration

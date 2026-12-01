@@ -43,6 +43,11 @@ namespace SportManagement.Services.Interfaces
         /// <returns>The confirmed booking details.</returns>
         Task<BookingDetailDto> ConfirmAsync(Guid bookingId, Guid ownerId);
 
+        /// <summary>Confirms a Pending booking after a successful payment without checking ownership.</summary>
+        /// <param name="bookingId">The booking identifier.</param>
+        /// <returns>A task that completes after the booking is confirmed or was already Confirmed.</returns>
+        Task ConfirmAfterPaymentAsync(Guid bookingId);
+
         /// <summary>Completes a Confirmed booking after its last slot has ended.</summary>
         /// <param name="bookingId">The booking identifier.</param>
         /// <param name="ownerId">The sport-center owner's identifier.</param>

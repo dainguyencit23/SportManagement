@@ -258,6 +258,34 @@ namespace SportManagement.Services.Implements
         }
 
         /// <inheritdoc />
+        public async Task ConfirmAfterPaymentAsync(Guid bookingId)
+        {
+            ValidateId(bookingId, nameof(bookingId));
+
+            var wasConfirmed = await ExecuteSerializableTransactionAsync(async () =>
+            {
+                var booking = await _bookingRepo.GetByIdAsync(bookingId)
+                    ?? throw new KeyNotFoundException("Booking not found.");
+                if (booking.Status == BookingStatus.Confirmed)
+                    return false;
+                if (booking.Status != BookingStatus.Pending)
+                    throw new InvalidOperationException("Only Pending bookings can be confirmed after payment.");
+
+                booking.Status = BookingStatus.Confirmed;
+                await _bookingRepo.UpdateAsync(booking);
+                return true;
+            });
+
+            if (wasConfirmed)
+            {
+                await NotifySafelyAsync(
+                    () => _notificationService.NotifyBookingConfirmedAsync(bookingId),
+                    "confirmed after payment",
+                    bookingId);
+            }
+        }
+
+        /// <inheritdoc />
         public async Task<BookingDetailDto> CompleteAsync(Guid bookingId, Guid ownerId)
         {
             ValidateId(bookingId, nameof(bookingId));
