@@ -22,6 +22,6 @@ namespace SportManagement.Repositories.Interfaces
 
         Task<bool> TryReserveResetAttemptAsync(Guid userId, int maxAttempts);
         Task<bool> TryConsumeResetCodeAsync(Guid userId, string codeHash, DateTime nowUtc, int maxAttempts);
-        Task<bool> TrySetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt, DateTime cooldownThreshold, int maxAttempts);
+        Task<bool> TrySetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt, DateTime cooldownThreshold);
     }
 }
