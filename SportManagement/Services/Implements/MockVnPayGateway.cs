@@ -474,7 +474,8 @@ public sealed class MockVnPayGateway : IPaymentGateway
             throw new InvalidOperationException("The payment has expired and cannot be completed.");
 
         var merchantReference = GetParameter(parameters, "vnp_TxnRef");
-        if (!_store.TryGetTransaction(merchantReference, out var transaction))
+        if (string.IsNullOrWhiteSpace(merchantReference)
+            || !_store.TryGetTransaction(merchantReference, out var transaction))
             throw new InvalidOperationException("Mock transaction was not found.");
 
         IReadOnlyDictionary<string, string> finalParameters;

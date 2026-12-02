@@ -229,8 +229,10 @@ namespace SportManagement.Services.Implements
             ValidateId(bookingId, nameof(bookingId), "BookingId");
             var booking = await _bookingRepository.GetByIdAsync(bookingId)
                 ?? throw new KeyNotFoundException($"Booking '{bookingId}' was not found.");
-            var owner = await _userRepository.GetByIdAsync(booking.Field.SportCenter.OwnerId)
-                ?? throw new KeyNotFoundException($"Owner '{booking.Field.SportCenter.OwnerId}' was not found.");
+            var sportCenter = booking.Field?.SportCenter
+                ?? throw new KeyNotFoundException($"The sport center for booking '{bookingId}' was not found.");
+            var owner = await _userRepository.GetByIdAsync(sportCenter.OwnerId)
+                ?? throw new KeyNotFoundException($"Owner '{sportCenter.OwnerId}' was not found.");
             await CreateAsync(new CreateNotificationDto
             {
                 UserId = owner.Id,

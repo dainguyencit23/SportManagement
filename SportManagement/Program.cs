@@ -173,7 +173,8 @@ builder.Services.AddSwaggerGen(c =>
     });
 });
 // Thêm Authentication & JWT
-var key = builder.Configuration["Jwt:Key"];
+var key = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("Jwt:Key is not configured.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 .AddJwtBearer(options =>
 {
