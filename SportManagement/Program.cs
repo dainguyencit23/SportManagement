@@ -16,6 +16,18 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// RULE: Development keeps the existing Mock-only provider behavior; other environments use the unavailable adapter.
+var paymentGatewayProvider = builder.Configuration["PaymentGateway:Provider"] ?? "Mock";
+var useMockPaymentGateway = builder.Environment.IsDevelopment();
+if (useMockPaymentGateway && string.Equals(paymentGatewayProvider, "VnPaySandbox", StringComparison.OrdinalIgnoreCase))
+{
+    throw new NotSupportedException("PaymentGateway:Provider=VnPaySandbox is not implemented yet.");
+}
+if (useMockPaymentGateway && !string.Equals(paymentGatewayProvider, "Mock", StringComparison.OrdinalIgnoreCase))
+{
+    throw new InvalidOperationException($"Unsupported PaymentGateway:Provider '{paymentGatewayProvider}'.");
+}
+
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseSqlServer(
         builder.Configuration.GetConnectionString("DBConnection")
@@ -76,15 +88,30 @@ builder.Services.AddScoped<IBookingExtraService, BookingExtraService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<IRefundService, RefundService>();
+builder.Services.Configure<RefundPolicyOptions>(
+    builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.Configure<PaymentOptions>(
+    builder.Configuration.GetSection(PaymentOptions.SectionName));
 
+// ADDED: Registers the singleton mock transaction store and adapter; the mock page is discovered by existing MapControllers.
+builder.Services.AddHttpClient();
+builder.Services.AddSingleton<InMemoryGatewayTransactionStore>();
+builder.Services.AddSingleton<MockVnPayGateway>();
+if (useMockPaymentGateway)
+{
+    builder.Services.AddSingleton<IPaymentGateway>(services => services.GetRequiredService<MockVnPayGateway>());
+}
+else
+{
+    builder.Services.AddSingleton<IPaymentGateway, UnavailablePaymentGateway>();
+}
 
 builder.Services.AddScoped<ISportCenterService, SportCenterService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
-builder.Services.AddScoped<IRefundService, RefundService>();
 builder.Services.AddScoped<IRecoveryService, RecoveryService>();
-builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
-builder.Services.AddScoped<IReviewService, ReviewService>();
-builder.Services.AddScoped<ITimeSlotService, TimeSlotService>();
 
 // Email configuration
 builder.Services.Configure<EmailOptions>(
@@ -92,6 +119,12 @@ builder.Services.Configure<EmailOptions>(
 // ADDED: Binds the configured slot-hold duration.
 builder.Services.Configure<HoldSlotOptions>(
     builder.Configuration.GetSection("HoldSlot"));
+// ADDED: Binds the VNPay-shaped mock and future sandbox settings from PaymentGateway.
+builder.Services.Configure<VnPayOptions>(
+    builder.Configuration.GetSection("PaymentGateway"));
+builder.Services.Configure<SportManagement.Services.BackgroundJobs.BackgroundJobsOptions>(
+    builder.Configuration.GetSection(SportManagement.Services.BackgroundJobs.BackgroundJobsOptions.SectionName));
+builder.Services.AddHostedService<SportManagement.Services.BackgroundJobs.BackgroundJobsService>();
 
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
 {
@@ -194,6 +227,8 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 });
 builder.Services.AddAuthorization();
 var app = builder.Build();
+if (!useMockPaymentGateway)
+    app.Logger.LogWarning("No production payment gateway is configured; payments are unavailable in this environment.");
 // Test Connecton
 using (var scope = app.Services.CreateScope())
 {
