@@ -114,6 +114,10 @@ builder.Services.AddScoped<IFieldService, FieldService>();
 // ADDED: Smart Booking Recovery (Figures 5, 22, 27 and 28); replaces the empty RecoveryService placeholder.
 builder.Services.AddScoped<IRecoveryOptionService, RecoveryOptionService>();
 builder.Services.AddScoped<IBookingRecoveryService, BookingRecoveryService>();
+// ADDED: These services were implemented but not registered, so any controller asking for them would fail at runtime.
+builder.Services.AddScoped<IReviewService, ReviewService>();
+builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
+builder.Services.AddScoped<ITimeSlotService, TimeSlotService>();
 
 // Email configuration
 builder.Services.Configure<EmailOptions>(

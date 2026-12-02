@@ -41,7 +41,8 @@ public sealed class BackgroundJobsService : BackgroundService
                 RunLoopAsync("PaymentExpiry", _options.PaymentExpiryIntervalSeconds, RunPaymentExpiryAsync, stoppingToken),
                 RunLoopAsync("RefundReconciliation", _options.RefundReconciliationIntervalSeconds, RunRefundReconciliationAsync, stoppingToken),
                 RunLoopAsync("BookingExpiry", _options.BookingExpiryIntervalSeconds, RunBookingExpiryAsync, stoppingToken),
-                RunLoopAsync("RecoveryExpiry", _options.RecoveryExpiryIntervalSeconds, RunRecoveryExpiryAsync, stoppingToken));
+                RunLoopAsync("RecoveryExpiry", _options.RecoveryExpiryIntervalSeconds, RunRecoveryExpiryAsync, stoppingToken),
+                RunLoopAsync("HoldExpiry", _options.HoldExpiryIntervalSeconds, RunHoldExpiryAsync, stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -109,6 +110,15 @@ public sealed class BackgroundJobsService : BackgroundService
         stoppingToken.ThrowIfCancellationRequested();
         // ASSUMPTION: The service logs how many offers it expired, so the loop reports 0 here.
         await scope.ServiceProvider.GetRequiredService<IBookingRecoveryService>().ExpireRecoveriesAsync(DateTime.Now);
+        return 0;
+    }
+
+    // ADDED: Figure 28 releases expired slot holds; HoldSlots.ExpiresAt is stored in UTC, so the job compares it with DateTime.UtcNow.
+    private async Task<int> RunHoldExpiryAsync(IServiceScope scope, CancellationToken stoppingToken)
+    {
+        stoppingToken.ThrowIfCancellationRequested();
+        // ASSUMPTION: Availability checks already ignore expired holds; this job only keeps the stored status accurate.
+        await scope.ServiceProvider.GetRequiredService<IHoldSlotService>().ReleaseExpiredAsync(DateTime.UtcNow);
         return 0;
     }
 }

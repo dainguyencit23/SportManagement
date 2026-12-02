@@ -25,6 +25,10 @@ public sealed class BackgroundJobsOptions
     /// <summary>Gets or sets the interval between recovery-expiry ticks, in seconds.</summary>
     public int RecoveryExpiryIntervalSeconds { get; set; } = 60;
 
+    // ADDED: Figure 28 marks overdue Active holds as Expired on its own schedule.
+    /// <summary>Gets or sets the interval between hold-expiry ticks, in seconds.</summary>
+    public int HoldExpiryIntervalSeconds { get; set; } = 60;
+
     internal void Validate()
     {
         if (InitialDelaySeconds < 0)
@@ -37,5 +41,7 @@ public sealed class BackgroundJobsOptions
             throw new InvalidOperationException("BackgroundJobs:BookingExpiryIntervalSeconds must be greater than zero.");
         if (RecoveryExpiryIntervalSeconds <= 0)
             throw new InvalidOperationException("BackgroundJobs:RecoveryExpiryIntervalSeconds must be greater than zero.");
+        if (HoldExpiryIntervalSeconds <= 0)
+            throw new InvalidOperationException("BackgroundJobs:HoldExpiryIntervalSeconds must be greater than zero.");
     }
 }
