@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportManagement.DTOs.Availability.Responses;
@@ -44,9 +45,10 @@ public sealed class FieldsController : ControllerBase
 
     /// <summary>Gets the free and taken slots of a field on a date.</summary>
     [HttpGet("{id:guid}/availability")]
-    public async Task<ActionResult<FieldAvailabilityDto>> GetAvailability(Guid id, [FromQuery] DateOnly date)
+    public async Task<ActionResult<FieldAvailabilityDto>> GetAvailability(Guid id, [FromQuery, Required] DateOnly? date)
     {
-        var availability = await _availabilityService.GetFieldAvailabilityAsync(id, date.ToDateTime(TimeOnly.MinValue));
+        // RULE: The query parameter is required; [ApiController] returns 400 when it is missing instead of using a default value.
+        var availability = await _availabilityService.GetFieldAvailabilityAsync(id, date!.Value.ToDateTime(TimeOnly.MinValue));
         return availability is null ? NotFound() : Ok(availability);
     }
 
@@ -55,8 +57,8 @@ public sealed class FieldsController : ControllerBase
     /// <summary>Lists the fields of one of the signed-in owner's sport centers.</summary>
     [Authorize(Roles = "Owner")]
     [HttpGet("mine")]
-    public async Task<ActionResult<IEnumerable<FieldResponseDto>>> GetMine([FromQuery] Guid sportCenterId)
-        => Ok(await _fieldService.GetByCenterForOwnerAsync(sportCenterId, User.GetUserId()));
+    public async Task<ActionResult<IEnumerable<FieldResponseDto>>> GetMine([FromQuery, Required] Guid? sportCenterId)
+        => Ok(await _fieldService.GetByCenterForOwnerAsync(sportCenterId!.Value, User.GetUserId()));
 
     /// <summary>Gets one of the signed-in owner's fields.</summary>
     [Authorize(Roles = "Owner")]

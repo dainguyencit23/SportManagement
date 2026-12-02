@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportManagement.DTOs.Page;
@@ -74,8 +75,8 @@ public sealed class ReviewsController : ControllerBase
     [Authorize(Roles = "Owner")]
     [HttpGet("owner")]
     public async Task<ActionResult<PagedResultDto<ReviewResponseDto>>> GetForOwner(
-        [FromQuery] Guid sportCenterId, [FromQuery] int? rating, [FromQuery] string? keyword, [FromQuery] PaginationParams parameters)
-        => Ok(await _reviewService.GetBySportCenterForOwnerAsync(sportCenterId, User.GetUserId(), rating, keyword, parameters));
+        [FromQuery, Required] Guid? sportCenterId, [FromQuery] int? rating, [FromQuery] string? keyword, [FromQuery] PaginationParams parameters)
+        => Ok(await _reviewService.GetBySportCenterForOwnerAsync(sportCenterId!.Value, User.GetUserId(), rating, keyword, parameters));
 
     // admin
 

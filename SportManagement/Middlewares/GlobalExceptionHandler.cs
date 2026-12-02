@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -72,25 +73,61 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         });
     }
 
-    private static (int StatusCode, string Title) Map(Exception exception, HttpContext httpContext) => exception switch
+    private static (int StatusCode, string Title) Map(Exception exception, HttpContext httpContext)
     {
-        KeyNotFoundException => (StatusCodes.Status404NotFound, "Not Found"),
-        // ArgumentNullException and ArgumentOutOfRangeException derive from ArgumentException.
-        ArgumentException => (StatusCodes.Status400BadRequest, "Bad Request"),
-        // RULE: RoleGuard throws UnauthorizedAccessException for inactive or wrong-role accounts, which is 403 for a signed-in user.
-        // ASSUMPTION: The same exception on an anonymous request means the endpoint is missing [Authorize]; 401 tells the caller to sign in.
-        UnauthorizedAccessException when httpContext.User.Identity?.IsAuthenticated != true
-            => (StatusCodes.Status401Unauthorized, "Unauthorized"),
-        UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Forbidden"),
-        ConcurrencyConflictException or DbUpdateConcurrencyException => (StatusCodes.Status409Conflict, "Conflict"),
-        PaymentGatewayUnavailableException => (StatusCodes.Status503ServiceUnavailable, "Service Unavailable"),
-        // TEAM-DECISION: Ownership checks throw InvalidOperationException("Only the ... can ...") or
-        // "The requester is not allowed to view ..." or "... does not belong to this user."; these are permission failures, so they map to 403.
-        InvalidOperationException ex when IsOwnershipFailure(ex.Message) => (StatusCodes.Status403Forbidden, "Forbidden"),
-        // RULE: Other InvalidOperationExceptions mean the resource is in the wrong state for the request (e.g. cancelling a cancelled booking).
-        InvalidOperationException => (StatusCodes.Status409Conflict, "Conflict"),
-        _ => (StatusCodes.Status500InternalServerError, "Internal Server Error")
-    };
+        switch (exception)
+        {
+            // These types exist only in the project or in EF, and always mean the same thing.
+            case ConcurrencyConflictException or DbUpdateConcurrencyException:
+                return (StatusCodes.Status409Conflict, "Conflict");
+            case PaymentGatewayUnavailableException:
+                return (StatusCodes.Status503ServiceUnavailable, "Service Unavailable");
+        }
+
+        // RULE: The general .NET exception types below are mapped only when project code threw them. The framework,
+        // EF Core and LINQ throw the same types for bugs (for example "Sequence contains no elements" or a missing
+        // dictionary key), and those must stay 500 with a hidden message instead of a 4xx that shows internals.
+        if (!IsThrownByProjectCode(exception))
+            return (StatusCodes.Status500InternalServerError, "Internal Server Error");
+
+        return exception switch
+        {
+            KeyNotFoundException => (StatusCodes.Status404NotFound, "Not Found"),
+            // ArgumentNullException and ArgumentOutOfRangeException derive from ArgumentException.
+            ArgumentException => (StatusCodes.Status400BadRequest, "Bad Request"),
+            // RULE: RoleGuard throws UnauthorizedAccessException for inactive or wrong-role accounts, which is 403 for a signed-in user.
+            // ASSUMPTION: The same exception on an anonymous request means the endpoint is missing [Authorize]; 401 tells the caller to sign in.
+            UnauthorizedAccessException when httpContext.User.Identity?.IsAuthenticated != true
+                => (StatusCodes.Status401Unauthorized, "Unauthorized"),
+            UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Forbidden"),
+            // TEAM-DECISION: Ownership checks throw InvalidOperationException("Only the ... can ...") or
+            // "The requester is not allowed to view ..." or "... does not belong to this user."; these are permission failures, so they map to 403.
+            InvalidOperationException ex when IsOwnershipFailure(ex.Message) => (StatusCodes.Status403Forbidden, "Forbidden"),
+            // RULE: Other InvalidOperationExceptions mean the resource is in the wrong state for the request (e.g. cancelling a cancelled booking).
+            InvalidOperationException => (StatusCodes.Status409Conflict, "Conflict"),
+            _ => (StatusCodes.Status500InternalServerError, "Internal Server Error")
+        };
+    }
+
+    /// <summary>
+    /// Tells whether the exception was thrown by this project's code. Throw helpers that live on the exception
+    /// type itself, such as ArgumentNullException.ThrowIfNull, are skipped so the caller's frame decides.
+    /// </summary>
+    private static bool IsThrownByProjectCode(Exception exception)
+    {
+        var projectAssembly = typeof(GlobalExceptionHandler).Assembly;
+        foreach (var frame in new StackTrace(exception, false).GetFrames())
+        {
+            var declaringType = frame.GetMethod()?.DeclaringType;
+            if (declaringType is null)
+                continue;
+            if (declaringType.IsAssignableFrom(exception.GetType()) && typeof(Exception).IsAssignableFrom(declaringType))
+                continue;
+            return declaringType.Assembly == projectAssembly;
+        }
+
+        return false;
+    }
 
     private static bool IsOwnershipFailure(string message) =>
         message.StartsWith("Only the ", StringComparison.Ordinal)

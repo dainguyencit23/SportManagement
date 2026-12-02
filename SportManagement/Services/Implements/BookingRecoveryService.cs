@@ -407,32 +407,46 @@ namespace SportManagement.Services.Implements
 
         private async Task<bool> ExpireRecoveryAsync(Guid recoveryId, DateTime currentTime)
         {
-            var bookingId = await ExecuteSerializableTransactionAsync(async () =>
+            var (expired, bookingId) = await ExecuteSerializableTransactionAsync<(bool Expired, Guid? BookingId)>(async () =>
             {
                 var recovery = await _context.BookingRecoveries
                     .Include(item => item.Booking)
                     .FirstOrDefaultAsync(item => item.Id == recoveryId);
                 if (recovery?.Booking == null)
-                    return (Guid?)null;
+                    return (false, (Guid?)null);
                 await ReloadAsync(recovery);
 
                 var isActive = recovery.Status == BookingRecoveryStatus.Pending
                     || recovery.Status == BookingRecoveryStatus.OptionsAvailable;
                 if (!isActive || !recovery.ExpiresAt.HasValue || recovery.ExpiresAt.Value > currentTime)
-                    return null;
+                    return (false, null);
+
+                // RULE: Only a booking that is still Confirmed is cancelled and refunded here. A booking that was already
+                // cancelled or completed another way has had its own refund, so the offer is only closed.
+                var cancelsBooking = recovery.Booking.Status == BookingStatus.Confirmed;
 
                 recovery.Status = BookingRecoveryStatus.Expired;
                 recovery.ResolvedAt = DateTime.UtcNow;
                 await _context.SaveChangesAsync();
 
                 await _recoveryOptionService.ExpireOptionsAsync(recovery.Id, currentTime);
+                if (!cancelsBooking)
+                    return (true, null);
+
                 CancelBooking(recovery.Booking, "The recovery offer expired before a replacement was selected.");
                 await _context.SaveChangesAsync();
-                return recovery.Booking.Id;
+                return (true, (Guid?)recovery.Booking.Id);
             });
 
-            if (!bookingId.HasValue)
+            if (!expired)
                 return false;
+            if (!bookingId.HasValue)
+            {
+                _logger.LogInformation(
+                    "Recovery {RecoveryId} expired after its booking had already left the Confirmed status; no refund was created.",
+                    recoveryId);
+                return true;
+            }
 
             await RefundSafelyAsync(
                 bookingId.Value,
@@ -562,9 +576,13 @@ namespace SportManagement.Services.Implements
 
         private static void EnsureOfferOpen(BookingRecoveries recovery, DateTime now)
         {
+            // RULE: An offer is open only while its booking is still Confirmed. A booking cancelled another way
+            // (for example by the player through POST /api/bookings/{id}/cancel) has already been refunded, so
+            // accepting or rejecting the offer must not move or refund it a second time.
             if (recovery.Status != BookingRecoveryStatus.OptionsAvailable
                 || !recovery.ExpiresAt.HasValue
-                || recovery.ExpiresAt.Value <= now)
+                || recovery.ExpiresAt.Value <= now
+                || (recovery.Booking != null && recovery.Booking.Status != BookingStatus.Confirmed))
             {
                 throw new InvalidOperationException(OfferClosedMessage);
             }

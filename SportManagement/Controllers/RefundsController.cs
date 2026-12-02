@@ -9,7 +9,10 @@ using SportManagement.Services.Interfaces;
 
 namespace SportManagement.Controllers;
 
-// ADDED: Player refund requests and history, and the owner review of pending refunds.
+// ADDED: Refund history for players and owners, and the owner review of pending refunds.
+// RULE: There is no endpoint to create a refund. A player refund is created by cancelling the booking
+// (POST /api/bookings/{id}/cancel), and Incident, CourtClosure and Recovery refunds are created by the system.
+// A direct create endpoint would let a player be refunded while keeping the booking.
 /// <summary>Refund endpoints.</summary>
 [ApiController]
 [Route("api/refunds")]
@@ -21,19 +24,6 @@ public sealed class RefundsController : ControllerBase
     public RefundsController(IRefundService refundService)
     {
         _refundService = refundService;
-    }
-
-    // player
-
-    /// <summary>Requests a cancellation refund for the signed-in player's booking.</summary>
-    [HttpPost]
-    public async Task<ActionResult<RefundDetailDto>> Create([FromBody] CreateRefundRequestDto request)
-    {
-        // RULE: Players may only start a PlayerCancellation refund for the computed amount. Incident, CourtClosure
-        // and Recovery refunds are started by the system, so the client cannot choose the initiator or the amount.
-        request.InitiatorType = RefundInitiatorType.PlayerCancellation;
-        request.Amount = null;
-        return Ok(await _refundService.CreateAsync(User.GetUserId(), request));
     }
 
     /// <summary>Lists the signed-in player's refunds.</summary>

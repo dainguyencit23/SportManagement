@@ -34,7 +34,6 @@ public sealed class BookingRecoveriesController : ControllerBase
     [HttpGet("{id:guid}/options")]
     public async Task<ActionResult<RecoveryOptionResponseDto>> GetOptions(
         Guid id,
-        [FromQuery] TimeOnly? preferredStartTime,
         [FromQuery] decimal? maxPrice,
         [FromQuery] Guid? preferredSportCenterId,
         [FromQuery] int maxResults = 5)
@@ -42,7 +41,6 @@ public sealed class BookingRecoveriesController : ControllerBase
         var options = await _bookingRecoveryService.GetRecoveryOptionsAsync(id, User.GetUserId(), new RecoverySearchCriteriaDto
         {
             RecoveryId = id,
-            PreferredStartTime = preferredStartTime,
             MaxPrice = maxPrice,
             PreferredSportCenterId = preferredSportCenterId,
             MaxResults = maxResults

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using SportManagement.DTOs.Availability.Responses;
@@ -41,11 +42,12 @@ public sealed class SportCentersController : ControllerBase
         return center is null ? NotFound() : Ok(center);
     }
 
+    // RULE: date is required; [ApiController] returns 400 when it is missing instead of using a default value.
     /// <summary>Gets the free and taken slots of every field in the center on a date.</summary>
     [HttpGet("{id:guid}/availability")]
     public async Task<ActionResult<IEnumerable<FieldAvailabilityDto>>> GetAvailability(
-        Guid id, [FromQuery] DateOnly date, [FromQuery] string? fieldType)
-        => Ok(await _availabilityService.GetCenterAvailabilityAsync(id, date.ToDateTime(TimeOnly.MinValue), fieldType));
+        Guid id, [FromQuery, Required] DateOnly? date, [FromQuery] string? fieldType)
+        => Ok(await _availabilityService.GetCenterAvailabilityAsync(id, date!.Value.ToDateTime(TimeOnly.MinValue), fieldType));
 
     // owner
 
