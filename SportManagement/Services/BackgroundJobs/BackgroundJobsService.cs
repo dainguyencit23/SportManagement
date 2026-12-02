@@ -40,7 +40,8 @@ public sealed class BackgroundJobsService : BackgroundService
             await Task.WhenAll(
                 RunLoopAsync("PaymentExpiry", _options.PaymentExpiryIntervalSeconds, RunPaymentExpiryAsync, stoppingToken),
                 RunLoopAsync("RefundReconciliation", _options.RefundReconciliationIntervalSeconds, RunRefundReconciliationAsync, stoppingToken),
-                RunLoopAsync("BookingExpiry", _options.BookingExpiryIntervalSeconds, RunBookingExpiryAsync, stoppingToken));
+                RunLoopAsync("BookingExpiry", _options.BookingExpiryIntervalSeconds, RunBookingExpiryAsync, stoppingToken),
+                RunLoopAsync("RecoveryExpiry", _options.RecoveryExpiryIntervalSeconds, RunRecoveryExpiryAsync, stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
@@ -100,5 +101,14 @@ public sealed class BackgroundJobsService : BackgroundService
     {
         stoppingToken.ThrowIfCancellationRequested();
         return scope.ServiceProvider.GetRequiredService<IBookingService>().ExpireUnpaidPendingAsync();
+    }
+
+    // ADDED: Figure 28; ExpiresAt is the booking start in local time, so the job compares it with DateTime.Now.
+    private async Task<int> RunRecoveryExpiryAsync(IServiceScope scope, CancellationToken stoppingToken)
+    {
+        stoppingToken.ThrowIfCancellationRequested();
+        // ASSUMPTION: The service logs how many offers it expired, so the loop reports 0 here.
+        await scope.ServiceProvider.GetRequiredService<IBookingRecoveryService>().ExpireRecoveriesAsync(DateTime.Now);
+        return 0;
     }
 }

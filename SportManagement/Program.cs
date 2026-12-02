@@ -111,7 +111,9 @@ else
 
 builder.Services.AddScoped<ISportCenterService, SportCenterService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
-builder.Services.AddScoped<IRecoveryService, RecoveryService>();
+// ADDED: Smart Booking Recovery (Figures 5, 22, 27 and 28); replaces the empty RecoveryService placeholder.
+builder.Services.AddScoped<IRecoveryOptionService, RecoveryOptionService>();
+builder.Services.AddScoped<IBookingRecoveryService, BookingRecoveryService>();
 
 // Email configuration
 builder.Services.Configure<EmailOptions>(

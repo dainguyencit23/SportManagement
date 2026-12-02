@@ -44,4 +44,9 @@ public sealed class CreateRefundRequestDto
     /// <summary>Gets or sets an optional reason of up to 450 characters.</summary>
     [StringLength(450)]
     public string? Reason { get; set; }
+
+    // ADDED: Lets a recovery refund only the price difference (Figure 27); ignored for every other initiator type.
+    /// <summary>Gets or sets an explicit amount for a Recovery refund; null refunds the whole net paid amount.</summary>
+    [Range(typeof(decimal), "0.01", "79228162514264337593543950335")]
+    public decimal? Amount { get; set; }
 }

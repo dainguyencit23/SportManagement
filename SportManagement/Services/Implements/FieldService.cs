@@ -157,7 +157,7 @@ namespace SportManagement.Services.Implements
         }
 
         // Figure 22: Close Field
-        // TODO: Implement with RecoveryService.
+        // TODO: Set Status = Maintenance, then call IBookingRecoveryService.CreateRecoveryAsync for each affected booking.
 
         public async Task ReactivateAsync(Guid fieldId, Guid ownerId)
         {

@@ -10,6 +10,8 @@
         public DateOnly BookingDate { get; set; }
         public List<Guid> TimeSlotIds { get; set; } = new();
         public decimal Price { get; set; }
+        // ADDED: Replacement price minus original price; never positive because only options at or below the original price are offered.
+        public decimal PriceDifference { get; set; }
         public int Score { get; set; }
     }
 }

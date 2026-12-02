@@ -114,6 +114,13 @@ public sealed class RefundService : IRefundService
             {
                 requestedAmount = CalculatePlayerCancellationRefund(payment, booking, DateTime.Now).RequestedAmount;
             }
+            else if (request.InitiatorType == RefundInitiatorType.Recovery && request.Amount.HasValue)
+            {
+                // ADDED: A recovery swap to a cheaper field refunds only the price difference; it is still capped by NetPaid below.
+                if (request.Amount.Value <= 0m)
+                    throw new ArgumentException("The recovery refund amount must be greater than zero.", nameof(request));
+                requestedAmount = request.Amount.Value;
+            }
 
             // TEAM-DECISION: D23 rounds down to whole VND and stores exactly the amount sent to the gateway.
             // TEAM-DECISION: D26 calculates player cancellation percentages from payment.Amount, then caps by NetPaid.

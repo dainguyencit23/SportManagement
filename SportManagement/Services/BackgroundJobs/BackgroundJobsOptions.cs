@@ -21,6 +21,10 @@ public sealed class BackgroundJobsOptions
     /// <summary>Gets or sets the interval between pending-booking-expiry ticks, in seconds.</summary>
     public int BookingExpiryIntervalSeconds { get; set; } = 300;
 
+    // ADDED: Figure 28 expires overdue recovery offers on its own schedule.
+    /// <summary>Gets or sets the interval between recovery-expiry ticks, in seconds.</summary>
+    public int RecoveryExpiryIntervalSeconds { get; set; } = 60;
+
     internal void Validate()
     {
         if (InitialDelaySeconds < 0)
@@ -31,5 +35,7 @@ public sealed class BackgroundJobsOptions
             throw new InvalidOperationException("BackgroundJobs:RefundReconciliationIntervalSeconds must be greater than zero.");
         if (BookingExpiryIntervalSeconds <= 0)
             throw new InvalidOperationException("BackgroundJobs:BookingExpiryIntervalSeconds must be greater than zero.");
+        if (RecoveryExpiryIntervalSeconds <= 0)
+            throw new InvalidOperationException("BackgroundJobs:RecoveryExpiryIntervalSeconds must be greater than zero.");
     }
 }
