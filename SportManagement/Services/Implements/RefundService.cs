@@ -122,7 +122,7 @@ public sealed class RefundService : IRefundService
                 throw new InvalidOperationException("The calculated refund amount is zero after rounding down to whole VND.");
             if (amount > netPaid)
                 throw new InvalidOperationException("The calculated refund exceeds the booking's net paid amount.");
-            var isFullRefund = payment.Amount.HasValue && amount >= payment.Amount.Value;
+            var isFullRefund = amount >= payment.Amount;
 
             var now = DateTime.UtcNow;
             var refund = new Refund
@@ -636,7 +636,7 @@ public sealed class RefundService : IRefundService
         var successfulAmounts = await _context.Payments
             .AsNoTracking()
             .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
-            .Select(payment => payment.Amount ?? 0m)
+            .Select(payment => payment.Amount)
             .ToListAsync();
         EnsureAtMostOneSuccessfulPayment(successfulAmounts.Count, bookingId);
 
@@ -656,7 +656,7 @@ public sealed class RefundService : IRefundService
         DateTime localNow)
     {
         var percentage = GetPlayerCancellationRefundPercentage(booking, localNow);
-        var requestedAmount = (payment.Amount ?? 0m) * percentage / 100m;
+        var requestedAmount = payment.Amount * percentage / 100m;
         return (percentage, requestedAmount);
     }
 

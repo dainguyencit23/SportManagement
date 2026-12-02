@@ -282,7 +282,7 @@ namespace SportManagement.Services.Implements
                 Email = user.Email,
                 PhoneNumber = user.PhoneNumber ?? string.Empty,
                 AvatarUrl = user.AvatarUrl,
-                Status = user.Status.ToString(),
+                Status = user.Status?.ToString() ?? string.Empty,
                 Roles = user.UserRoles
                     .Where(ur => ur.Role != null)
                     .Select(ur => ur.Role!.RoleName)

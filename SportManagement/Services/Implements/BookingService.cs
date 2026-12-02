@@ -452,7 +452,7 @@ namespace SportManagement.Services.Implements
                             // ASSUMPTION: duplicated from RefundService.GetNetPaidAsync because BookingService must not call IRefundService inside a transaction; keep in sync (D13).
                             var successfulPayments = await _context.Payments
                                 .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
-                                .Select(payment => payment.Amount ?? 0m)
+                                .Select(payment => payment.Amount)
                                 .ToListAsync();
                             if (successfulPayments.Count > 1)
                                 throw new InvalidOperationException($"Booking {bookingId} has more than one Succeeded payment; this is a data inconsistency.");
@@ -998,10 +998,10 @@ namespace SportManagement.Services.Implements
                 UserId = booking.UserId,
                 FieldId = booking.FieldId,
                 BookingDate = booking.BookingDate,
-                TotalPrice = booking.TotalPrice ?? 0m,
+                TotalPrice = booking.TotalPrice,
                 Status = booking.Status,
                 CheckInCode = booking.CheckInCode,
-                CreatedAt = booking.CreatedAt ?? DateTime.MinValue,
+                CreatedAt = booking.CreatedAt,
                 CancelledAt = booking.CancelledAt,
                 CancellationReason = GetDisplayCancellationReason(booking.CancellationReason)
             };
@@ -1042,8 +1042,8 @@ namespace SportManagement.Services.Implements
                     BookingId = service.BookingId,
                     ServiceId = service.ServiceId,
                     ServiceName = service.Service?.ServiceName ?? string.Empty,
-                    Quantity = service.Quantity ?? 0,
-                    Price = service.Price ?? 0m
+                    Quantity = service.Quantity,
+                    Price = service.Price
                 })
                 .ToList();
             response.Payments = booking.Payments
@@ -1052,9 +1052,9 @@ namespace SportManagement.Services.Implements
                 {
                     Id = payment.Id,
                     BookingId = payment.BookingId,
-                    Amount = payment.Amount ?? 0m,
+                    Amount = payment.Amount,
                     PaymentMethod = payment.PaymentMethod,
-                    Status = payment.Status ?? PaymentStatus.Pending,
+                    Status = payment.Status,
                     PaidAt = payment.PaidAt,
                     CreatedAt = payment.CreatedAt ?? DateTime.MinValue,
                     ExpiresAt = payment.ExpiresAt,

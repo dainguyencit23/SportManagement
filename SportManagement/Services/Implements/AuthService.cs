@@ -112,7 +112,7 @@ namespace SportManagement.Services.Implements
                 Name = user.Name ?? string.Empty,
                 Email = user.Email,
                 Roles = new List<string> { roleName },
-                Status = user.Status.ToString()
+                Status = user.Status?.ToString() ?? string.Empty
             };
         }
 
@@ -489,7 +489,7 @@ namespace SportManagement.Services.Implements
                 UserId = user.Id,
                 Name = user.Name ?? string.Empty,
                 Roles = roles,
-                Status = user.Status.ToString()
+                Status = user.Status?.ToString() ?? string.Empty
             };
         }
 

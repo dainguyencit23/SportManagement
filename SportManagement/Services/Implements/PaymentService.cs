@@ -79,10 +79,10 @@ public sealed class PaymentService : IPaymentService
                 throw new InvalidOperationException("Only the booking's player can create its payment.");
             if (booking.Status != BookingStatus.Pending)
                 throw new InvalidOperationException("Only Pending bookings can be paid.");
-            if (!booking.TotalPrice.HasValue || booking.TotalPrice.Value <= 0m)
+            if (booking.TotalPrice <= 0m)
                 throw new InvalidOperationException("The booking must have a positive total price before payment.");
             // ASSUMPTION: prices must be whole VND.
-            if (decimal.Truncate(booking.TotalPrice.Value) != booking.TotalPrice.Value)
+            if (decimal.Truncate(booking.TotalPrice) != booking.TotalPrice)
                 throw new InvalidOperationException("The booking total price must be a whole amount of VND.");
 
             var hasSucceededPayment = await _context.Payments
@@ -96,7 +96,7 @@ public sealed class PaymentService : IPaymentService
                 .Where(item => item.BookingId == bookingId
                     && item.PaymentMethod == PaymentMethod.VNPay
                     && item.Status == PaymentStatus.Pending
-                    && item.Amount == booking.TotalPrice.Value
+                    && item.Amount == booking.TotalPrice
                     && item.ExpiresAt > now)
                 .OrderByDescending(item => item.CreatedAt)
                 .FirstOrDefaultAsync();
@@ -108,7 +108,7 @@ public sealed class PaymentService : IPaymentService
             var newPayment = new Payments
             {
                 BookingId = bookingId,
-                Amount = booking.TotalPrice.Value,
+                Amount = booking.TotalPrice,
                 PaymentMethod = PaymentMethod.VNPay,
                 Status = PaymentStatus.Pending,
                 CreatedAt = createdAt,
@@ -126,8 +126,7 @@ public sealed class PaymentService : IPaymentService
         var gatewayResult = await _paymentGateway.CreatePaymentAsync(new GatewayPaymentRequest
         {
             PaymentId = payment.Id,
-            Amount = payment.Amount
-                ?? throw new InvalidOperationException("The payment amount is missing."),
+            Amount = payment.Amount,
             OrderInfo = $"Booking payment {payment.BookingId}",
             ClientIp = clientIp,
             CreatedAtUtc = createdAtUtc,
@@ -185,7 +184,7 @@ public sealed class PaymentService : IPaymentService
                     "The payment was not found."), false, false, false);
             }
 
-            var currentStatus = payment.Status ?? PaymentStatus.Pending;
+            var currentStatus = payment.Status;
             if (currentStatus is PaymentStatus.Succeeded or PaymentStatus.Failed)
             {
                 var retryConfirmation = currentStatus == PaymentStatus.Succeeded
@@ -334,7 +333,8 @@ public sealed class PaymentService : IPaymentService
                 {
                     continue;
                 }
-                if (!payment.CreatedAt.HasValue || !payment.Amount.HasValue)
+                var paymentCreatedAt = payment.CreatedAt;
+                if (!paymentCreatedAt.HasValue)
                 {
                     _logger.LogError("Overdue payment {PaymentId} is missing required gateway query data; it was skipped.", paymentId);
                     continue;
@@ -346,7 +346,7 @@ public sealed class PaymentService : IPaymentService
                     queryResult = await _paymentGateway.QueryAsync(new GatewayQueryRequest
                     {
                         MerchantReference = payment.Id.ToString("N"),
-                        TransactionDateUtc = AsUtc(payment.CreatedAt.Value)
+                        TransactionDateUtc = AsUtc(paymentCreatedAt.Value)
                     });
                 }
                 catch (Exception exception)
@@ -570,8 +570,8 @@ public sealed class PaymentService : IPaymentService
                 BookingId = item.BookingId,
                 PaymentId = item.Id,
                 RowType = "Payment",
-                Amount = item.Amount ?? 0m,
-                Status = (int)(item.Status ?? PaymentStatus.Pending),
+                Amount = item.Amount,
+                Status = (int)item.Status,
                 CreatedAt = item.CreatedAt ?? DateTime.MinValue,
                 GatewayTransactionNo = item.GatewayTransactionNo,
                 GatewayResponseCode = item.GatewayResponseCode
@@ -849,9 +849,9 @@ public sealed class PaymentService : IPaymentService
         {
             Id = payment.Id,
             BookingId = payment.BookingId,
-            Amount = payment.Amount ?? 0m,
+            Amount = payment.Amount,
             PaymentMethod = payment.PaymentMethod,
-            Status = payment.Status ?? PaymentStatus.Pending,
+            Status = payment.Status,
             PaidAt = payment.PaidAt,
             CreatedAt = payment.CreatedAt.HasValue ? AsUtc(payment.CreatedAt.Value) : DateTime.MinValue,
             ExpiresAt = payment.ExpiresAt.HasValue ? AsUtc(payment.ExpiresAt.Value) : null,

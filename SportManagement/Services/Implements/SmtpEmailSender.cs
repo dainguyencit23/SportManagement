@@ -36,7 +36,11 @@ namespace SportManagement.Services.Implements
                 _options.UseStartTls ? SecureSocketOptions.StartTls : SecureSocketOptions.None);
 
             if (!string.IsNullOrEmpty(_options.Username))
-                await client.AuthenticateAsync(_options.Username, _options.Password);
+            {
+                var password = _options.Password
+                    ?? throw new InvalidOperationException("Email:Password is not configured.");
+                await client.AuthenticateAsync(_options.Username, password);
+            }
 
             await client.SendAsync(message);
             await client.DisconnectAsync(true);
