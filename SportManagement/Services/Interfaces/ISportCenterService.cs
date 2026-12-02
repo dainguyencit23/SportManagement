@@ -18,6 +18,15 @@ namespace SportManagement.Services.Interfaces
         Task RemoveImageAsync(Guid centerId, Guid ownerId, Guid imageId);
         Task<PagedResultDto<SportCenterResponseDto>> SearchForAdminAsync(string? keyword, SportCenterStatus? status, PaginationParams parameters);
         Task<SportCenterResponseDto?> GetByIdForAdminAsync(Guid centerId);
+        // ADDED: Figure 36e.
+        /// <summary>Suspends an Active sport center, cancels its upcoming Confirmed bookings, refunds them, and notifies.</summary>
+        /// <param name="centerId">The sport center to suspend.</param>
+        /// <param name="adminId">An active administrator.</param>
+        /// <returns>The number of cancelled bookings.</returns>
+        /// <exception cref="UnauthorizedAccessException">The caller is not an active administrator.</exception>
+        /// <exception cref="KeyNotFoundException">The sport center does not exist.</exception>
+        /// <exception cref="InvalidOperationException">The sport center is not Active.</exception>
+        Task<int> SuspendAsync(Guid centerId, Guid adminId);
         Task ReactivateAsync(Guid centerId, Guid adminId);
     }
 }

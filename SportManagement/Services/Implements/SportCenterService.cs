@@ -1,5 +1,6 @@
 ﻿using SportManagement.DTOs.Fields;
 using SportManagement.DTOs.Page;
+using SportManagement.DTOs.Refunds.Requests;
 using SportManagement.DTOs.SportCenters;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
@@ -12,13 +13,16 @@ namespace SportManagement.Services.Implements
         private readonly ISportCenterRepository _sportCenterRepository;
         private readonly IUserRepository _userRepository;
         private readonly INotificationService _notificationService;
+        private readonly IRefundService _refundService;
         private readonly ILogger<SportCenterService> _logger;
+        private const string SuspensionCancellationReason = "Sport center suspended";
 
-        public SportCenterService(ISportCenterRepository sportCenterRepository, IUserRepository userRepository, INotificationService notificationService, ILogger<SportCenterService> logger)
+        public SportCenterService(ISportCenterRepository sportCenterRepository, IUserRepository userRepository, INotificationService notificationService, IRefundService refundService, ILogger<SportCenterService> logger)
         {
             _sportCenterRepository = sportCenterRepository;
             _userRepository = userRepository;
             _notificationService = notificationService;
+            _refundService = refundService;
             _logger = logger;
         }
 
@@ -152,7 +156,53 @@ namespace SportManagement.Services.Implements
         }
 
         // Figure 36e: Suspend sport center
-        // TODO: implement SuspendAsync after IRefundService / IPaymentService are implemented.
+        public async Task<int> SuspendAsync(Guid centerId, Guid adminId)
+        {
+            await RoleGuard.RequireActiveAsync(_userRepository, adminId, "Admin", "Only an active administrator can change a sport center's status.");
+
+            var center = await _sportCenterRepository.GetByIdForAdminAsync(centerId) ?? throw new KeyNotFoundException("Sport center not found.");
+
+            if (center.Status != SportCenterStatus.Active)
+                throw new InvalidOperationException("Only an Active sport center can be suspended.");
+
+            // RULE: In one transaction the repository sets Suspended, cancels upcoming Confirmed bookings (which frees their slots)
+            // and expires their open recoveries. Refunds and notifications run after the commit.
+            var cancelledBookingIds = await _sportCenterRepository.SuspendAsync(centerId, SuspensionCancellationReason)
+                ?? throw new InvalidOperationException("The sport center status changed. Please reload and try again.");
+
+            foreach (var bookingId in cancelledBookingIds)
+                await RefundSuspendedBookingAsync(bookingId);
+
+            await SafeNotifyAsync(() => _notificationService.NotifySportCenterSuspendedAsync(centerId));
+            if (cancelledBookingIds.Count > 0)
+                await SafeNotifyAsync(() => _notificationService.NotifyBookingsCancelledBySuspensionAsync(cancelledBookingIds));
+
+            return cancelledBookingIds.Count;
+        }
+
+        private async Task RefundSuspendedBookingAsync(Guid bookingId)
+        {
+            try
+            {
+                // RULE: Refund the Net Paid Amount; a booking confirmed without payment has nothing to refund.
+                if (await _refundService.GetNetPaidAsync(bookingId) <= 0m)
+                    return;
+
+                // TEAM-DECISION: RefundInitiatorType has no Suspension value; CourtClosure is the closest system initiator.
+                // A system initiator is auto-approved, and a gateway failure is stored as a Failed refund for Admin handling.
+                await _refundService.CreateAsync(null, new CreateRefundRequestDto
+                {
+                    BookingId = bookingId,
+                    InitiatorType = RefundInitiatorType.CourtClosure,
+                    Reason = SuspensionCancellationReason
+                });
+            }
+            catch (Exception ex)
+            {
+                // RULE: One failed refund must not stop the other refunds; it is logged for Admin handling (Figure 36e).
+                _logger.LogCritical(ex, "The suspension refund for booking {BookingId} failed and requires Admin handling.", bookingId);
+            }
+        }
 
         public async Task ReactivateAsync(Guid centerId, Guid adminId)
         {
