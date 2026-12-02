@@ -21,16 +21,7 @@ namespace SportManagement.Services.Implements
         private readonly IHubContext<NotificationHub> _hubContext;
         private readonly ILogger<NotificationService> _logger;
 
-        public NotificationService(
-            INotificationRepository notificationRepository,
-            IBookingRepository bookingRepository,
-            IPaymentRepository paymentRepository,
-            IRefundRepository refundRepository,
-            IBookingRecoveryRepository bookingRecoveryRepository,
-            IUserRepository userRepository,
-            ISportCenterRepository sportCenterRepository,
-            IHubContext<NotificationHub> hubContext,
-            ILogger<NotificationService> logger)
+        public NotificationService(INotificationRepository notificationRepository, IBookingRepository bookingRepository, IPaymentRepository paymentRepository, IRefundRepository refundRepository, IBookingRecoveryRepository bookingRecoveryRepository, IUserRepository userRepository, ISportCenterRepository sportCenterRepository, IHubContext<NotificationHub> hubContext, ILogger<NotificationService> logger)
         {
             _notificationRepository = notificationRepository;
             _bookingRepository = bookingRepository;
@@ -64,7 +55,8 @@ namespace SportManagement.Services.Implements
                 Description = request.Message.Trim(),
                 Type = (int)request.Type,
                 BookingId = request.BookingId,
-                RecoveryId = request.RecoveryId
+                RecoveryId = request.RecoveryId,
+                Status = NotificationStatus.Sent
             };
 
             await _notificationRepository.AddAsync(notification);
@@ -213,14 +205,22 @@ namespace SportManagement.Services.Implements
 
         public async Task NotifyBookingsCancelledBySuspensionAsync(IEnumerable<Guid> bookingIds)
         {
-            if (bookingIds == null || !bookingIds.Any())
+            var ids = bookingIds?.ToList();
+            if (ids == null || ids.Count == 0)
                 throw new ArgumentException("BookingIds cannot be null or empty.", nameof(bookingIds));
-            foreach (var bookingId in bookingIds)
+
+            foreach (var bookingId in ids)
             {
-                await NotifyBookingAsync(bookingId,
-                    NotificationTypes.BookingsCancelledBySuspension,
-                    "Booking cancelled due to sport center suspension",
-                    "Your booking has been cancelled due to the suspension of the sport center.");
+                try
+                {
+                    await NotifyBookingAsync(bookingId, NotificationTypes.BookingsCancelledBySuspension,
+                        "Booking cancelled due to sport center suspension",
+                        "Your booking has been cancelled due to the suspension of the sport center.");
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Suspension notification failed for booking {BookingId}.", bookingId);
+                }
             }
         }
 

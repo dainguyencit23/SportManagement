@@ -13,15 +13,18 @@ namespace SportManagement.Repositories.Implements
         {
             _context = context;
         }
-        // admin có thể dùng chung vì admin có mọi quyền
         public async Task<Reviews?> GetByIdAsync(Guid id)
         {
-            return await _context.Reviews.FirstOrDefaultAsync(r => r.Id == id);
+            return await _context.Reviews
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.Id == id);
         }
 
         public async Task<Reviews?> GetByIdAndUserAsync(Guid reviewId, Guid userId)
         {
-            return await _context.Reviews.FirstOrDefaultAsync(r => r.Id == reviewId && r.UserId == userId);
+            return await _context.Reviews
+                .Include(r => r.User)
+                .FirstOrDefaultAsync(r => r.Id == reviewId && r.UserId == userId);
         }
         public async Task<Reviews?> GetByIdAndOwnerAsync(Guid reviewId, Guid ownerId)
         {
@@ -35,6 +38,41 @@ namespace SportManagement.Repositories.Implements
         public async Task<bool> ExistsForBookingAsync(Guid bookingId)
         {
             return await _context.Reviews.AnyAsync(r => r.BookingId == bookingId);
+        }
+
+        public async Task<(IEnumerable<Reviews> Items, int TotalCount)> SearchAsync(
+            Guid? sportCenterId, int? rating, string? keyword, int pageNumber, int pageSize)
+        {
+            ValidatePagination(ref pageNumber, ref pageSize);
+
+            IQueryable<Reviews> query = _context.Reviews
+                .Include(r => r.User)
+                .AsNoTracking();
+
+            if (sportCenterId.HasValue)
+                query = query.Where(r => r.SportCenterId == sportCenterId.Value);
+
+            if (rating.HasValue)
+                query = query.Where(r => r.Rating == rating.Value);
+
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                var k = keyword.Trim();
+                query = query.Where(r =>
+                    (r.Comment != null && r.Comment.Contains(k)) ||
+                    (r.User != null && r.User.Name != null && r.User.Name.Contains(k)));
+            }
+
+            var totalCount = await query.CountAsync();
+
+            var items = await query
+                .OrderByDescending(r => r.CreatedAt)
+                .ThenBy(r => r.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return (items, totalCount);
         }
 
         public async Task<(List<Reviews> Items, int TotalCount)> GetBySportCenterAsync(Guid sportCenterId, int pageNumber, int pageSize)

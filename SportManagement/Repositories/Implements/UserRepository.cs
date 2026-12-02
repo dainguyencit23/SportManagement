@@ -131,7 +131,7 @@ namespace SportManagement.Repositories.Implements
 
         // tìm user theo token mới và cũ => phát hiện token đã bị thay.
         // Không lọc theo Status: AuthService kiểm tra Suspended/Rejected sau bước reuse và hết hạn
-        // (đúng thứ tự trong tài liệu); Pending owner được phép refresh.
+        // (đúng thứ tự trong tài liệu);
         public async Task<Users?> GetByRefreshTokenHashAsync(string hash)
         {
             return await _context.Users
@@ -218,8 +218,7 @@ namespace SportManagement.Repositories.Implements
         }
         // Chỉ ghi mã mới nếu chưa có mã, hoặc mã cũ đã qua thời gian cooldown.
         // Một câu UPDATE có điều kiện nên request song song chỉ có 1 request thắng.
-        public async Task<bool> TrySetResetCodeAsync(
-            Guid userId, string codeHash, DateTime expiresAt, DateTime cooldownThreshold)
+        public async Task<bool> TrySetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt, DateTime cooldownThreshold)
         {
             var affected = await _context.Users
                 .Where(u => u.Id == userId

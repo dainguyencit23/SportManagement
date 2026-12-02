@@ -24,8 +24,8 @@ namespace SportManagement.Models
         public string FieldType { get; set; } = string.Empty;
         [Column(TypeName = "decimal(15,2)")]
         public decimal? PricePerSlot { get; set; } = 0;
-        public FieldStatus? Status { get; set; } = FieldStatus.Active;
-        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
+        public FieldStatus Status { get; set; } = FieldStatus.Active;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public virtual ICollection<Bookings> Bookings { get; set; } = new List<Bookings>();
         public virtual ICollection<RecoveryOptions> RecoveryOptions { get; set; } = new List<RecoveryOptions>();
         public virtual ICollection<HoldSlot> HoldSlots { get; set; } = new List<HoldSlot>();

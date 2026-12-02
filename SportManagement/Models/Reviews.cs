@@ -21,6 +21,6 @@ namespace SportManagement.Models
         [Range(1, 5)]
         public int Rating { get; set; } = 5;
         public string? Comment { get; set; }
-        public DateTime? CreatedAt { get; set; } = DateTime.UtcNow;
+        public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     }
 }

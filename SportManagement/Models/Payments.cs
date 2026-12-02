@@ -36,9 +36,9 @@ namespace SportManagement.Models
         public virtual Bookings? Booking { get; set; }
         public virtual ICollection<Refund> Refunds { get; set; } = new List<Refund>();
         [Column(TypeName = "decimal(15,2)")]
-        public decimal? Amount { get; set; }
+        public decimal Amount { get; set; }
         public PaymentMethod? PaymentMethod { get; set; }
-        public PaymentStatus? Status { get; set; } = PaymentStatus.Pending;
+        public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
 
         public DateTime? PaidAt { get; set; }
         // ADDED: Expiration and gateway metadata.

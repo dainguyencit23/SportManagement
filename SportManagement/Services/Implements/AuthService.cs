@@ -26,6 +26,7 @@ namespace SportManagement.Services.Implements
         private const int ResetTokenMinutes = 10;
         private const int ResetCodeCooldownSeconds = 60;
         private const string ResetPurpose = "password_reset";
+        private const int maxAttempts = 5;
 
         private const string InvalidPasscodeMessage = "The passcode is incorrect or has expired.";
         private const string ResetSessionExpiredMessage = "The reset session has expired. Please request a new passcode.";
@@ -39,14 +40,7 @@ namespace SportManagement.Services.Implements
         private readonly ILogger<AuthService> _logger;
         private readonly PasswordHasher<Users> _hasher = new();
 
-        public AuthService(
-            IUserRepository userRepo,
-            IRoleRepository roleRepo,
-            INotificationService notificationService,
-            IEmailSender emailSender,
-            IGoogleTokenValidator googleValidator,
-            IConfiguration config,
-            ILogger<AuthService> logger)
+        public AuthService(IUserRepository userRepo, IRoleRepository roleRepo, INotificationService notificationService, IEmailSender emailSender, IGoogleTokenValidator googleValidator, IConfiguration config, ILogger<AuthService> logger)
         {
             _userRepo = userRepo;
             _roleRepo = roleRepo;
@@ -202,14 +196,11 @@ namespace SportManagement.Services.Implements
             EnsureAccountAllowed(user);
 
             var (newRefreshToken, newHash) = GenerateRefreshToken();
-            var rotated = await _userRepo.TryRotateRefreshTokenAsync(
-                user.Id, oldHash, newHash, DateTime.UtcNow.AddDays(RefreshTokenDays));
+            var rotated = await _userRepo.TryRotateRefreshTokenAsync(user.Id, oldHash, newHash, DateTime.UtcNow.AddDays(RefreshTokenDays));
 
             if (!rotated)
-            {
-                await _userRepo.RevokeRefreshTokensAsync(user.Id);
-                throw new UnauthorizedAccessException("Refresh token has already been used. Please log in again.");
-            }
+                throw new UnauthorizedAccessException("Invalid refresh token. Please log in again.");
+
             return BuildLoginResponse(user, newRefreshToken);
         }
 
@@ -240,8 +231,7 @@ namespace SportManagement.Services.Implements
 
             var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
-            if (!await _userRepo.TrySetResetCodeAsync(
-                    user.Id, HashPasscode(user.Id, code), expiresAt, cooldownThreshold))
+            if (!await _userRepo.TrySetResetCodeAsync(user.Id, HashPasscode(user.Id, code), expiresAt, cooldownThreshold))
                 return; // đang trong cooldown, request khác đã gửi mã
 
             try

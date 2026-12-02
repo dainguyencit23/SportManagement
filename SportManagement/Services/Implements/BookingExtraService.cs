@@ -43,8 +43,8 @@ namespace SportManagement.Services.Implements
                     BookingId = extra.BookingId,
                     ServiceId = extra.ServiceId,
                     ServiceName = extra.Service?.ServiceName ?? string.Empty,
-                    Quantity = extra.Quantity!.Value,
-                    Price = extra.Price!.Value
+                    Quantity = extra.Quantity,
+                    Price = extra.Price
                 })
                 .ToList();
         }
@@ -158,7 +158,7 @@ namespace SportManagement.Services.Implements
         private static void ValidateStoredData(BookingServices extra)
         {
             // TEAM-DECISION: Invalid stored data, including negative prices, is surfaced, not hidden.
-            if (!extra.Quantity.HasValue || extra.Quantity.Value <= 0 || !extra.Price.HasValue || extra.Price.Value < 0m)
+            if (extra.Quantity <= 0 || extra.Price < 0m)
                 throw new InvalidOperationException($"Booking service {extra.Id} has invalid stored quantity or price.");
         }
 
@@ -168,7 +168,8 @@ namespace SportManagement.Services.Implements
         private static decimal CalculateLineTotal(BookingServices extra)
         {
             ValidateStoredData(extra);
-            return Math.Round(extra.Price!.Value * extra.Quantity!.Value, 2, MidpointRounding.AwayFromZero);
+
+            return Math.Round(extra.Price * extra.Quantity, 2, MidpointRounding.AwayFromZero);
         }
     }
 }

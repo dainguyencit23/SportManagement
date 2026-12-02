@@ -24,11 +24,7 @@ namespace SportManagement.Services.Implements
         private readonly IBookingRepository _bookingRepo;
         private readonly ILogger<UserService> _logger;
 
-        public UserService(
-            IUserRepository userRepo,
-            INotificationService notificationService,
-            IBookingRepository bookingRepo,
-            ILogger<UserService> logger)
+        public UserService(IUserRepository userRepo, INotificationService notificationService, IBookingRepository bookingRepo, ILogger<UserService> logger)
         {
             _userRepo = userRepo;
             _notificationService = notificationService;
@@ -63,8 +59,7 @@ namespace SportManagement.Services.Implements
 
             var role = string.IsNullOrWhiteSpace(roleName) ? null : CanonicalRole(roleName);
 
-            var (items, totalCount) = await _userRepo.SearchAsync(
-                key, status, role, parameters.PageNumber, parameters.PageSize);
+            var (items, totalCount) = await _userRepo.SearchAsync(key, status, role, parameters.PageNumber, parameters.PageSize);
 
             return BuildPage(items, totalCount, parameters);
         }
@@ -91,10 +86,9 @@ namespace SportManagement.Services.Implements
                 }
                 else
                 {
-                   PhoneRules.Validate(phone);
-                   phone = PhoneRules.Normalize(phone);
-                    if (!string.Equals(phone, user.PhoneNumber, StringComparison.Ordinal) &&
-                        await _userRepo.PhoneExistsAsync(phone, userId))
+                    PhoneRules.Validate(phone);
+                    phone = PhoneRules.Normalize(phone);
+                    if (!string.Equals(phone, user.PhoneNumber, StringComparison.Ordinal) && await _userRepo.PhoneExistsAsync(phone, userId))
                         throw new InvalidOperationException("Phone number is already registered.");
 
                     newPhone = phone;
@@ -128,10 +122,10 @@ namespace SportManagement.Services.Implements
             return MapToDto(user);
         }
 
-        public async Task SetStatusAsync(Guid userId, UserStatus status, string? reason = null)
+        public async Task SetStatusAsync(Guid adminId, Guid userId, UserStatus status, string? reason = null)
         {
-            var user = await _userRepo.GetByIdAsync(userId)
-                       ?? throw new KeyNotFoundException("User not found.");
+            await RoleGuard.RequireActiveAsync(_userRepo, adminId, AdminRole, "Only an active administrator can manage users.");
+            var user = await _userRepo.GetByIdAsync(userId) ?? throw new KeyNotFoundException("User not found.");
 
             var current = user.Status;
 
@@ -171,8 +165,9 @@ namespace SportManagement.Services.Implements
                 await TryNotifyOwnerDecisionAsync(user.Id, status == UserStatus.Active, reason);
         }
 
-        public async Task DeleteAsync(Guid userId)
+        public async Task DeleteAsync(Guid adminId, Guid userId)
         {
+            await RoleGuard.RequireActiveAsync(_userRepo, adminId, AdminRole, "Only an active administrator can manage users.");
             var user = await _userRepo.GetByIdAsync(userId)
                        ?? throw new KeyNotFoundException("User not found.");
 
@@ -223,7 +218,7 @@ namespace SportManagement.Services.Implements
             if (!PhoneRules.IsValid(value))
                 return false;
 
-           return !await _userRepo.PhoneExistsAsync(PhoneRules.Normalize(value), excludeUserId);
+            return !await _userRepo.PhoneExistsAsync(PhoneRules.Normalize(value), excludeUserId);
         }
 
         private async Task TryNotifyOwnerDecisionAsync(Guid userId, bool approved, string? reason)
@@ -233,8 +228,7 @@ namespace SportManagement.Services.Implements
                 if (approved)
                     await _notificationService.NotifyOwnerApprovedAsync(userId);
                 else
-                    await _notificationService.NotifyOwnerRejectedAsync(
-                        userId, string.IsNullOrWhiteSpace(reason) ? "No reason was provided." : reason.Trim());
+                    await _notificationService.NotifyOwnerRejectedAsync(userId, string.IsNullOrWhiteSpace(reason) ? "No reason was provided." : reason.Trim());
             }
             catch (Exception ex)
             {
@@ -251,9 +245,7 @@ namespace SportManagement.Services.Implements
 
         private static bool HasRole(Users user, string roleName)
         {
-            return user.UserRoles.Any(ur =>
-                ur.Role != null &&
-                string.Equals(ur.Role.RoleName, roleName, StringComparison.OrdinalIgnoreCase));
+            return user.UserRoles.Any(ur => ur.Role != null && string.Equals(ur.Role.RoleName, roleName, StringComparison.OrdinalIgnoreCase));
         }
 
         private static string CanonicalRole(string roleName)
@@ -278,11 +270,7 @@ namespace SportManagement.Services.Implements
         private static PagedResultDto<UserResponseDto> BuildPage(
             IEnumerable<Users> items, int totalCount, PaginationParams parameters)
         {
-            return new PagedResultDto<UserResponseDto>(
-                items.Select(MapToDto).ToList(),
-                totalCount,
-                parameters.PageNumber,
-                parameters.PageSize);
+            return new PagedResultDto<UserResponseDto>(items.Select(MapToDto).ToList(), totalCount, parameters.PageNumber, parameters.PageSize);
         }
 
         private static UserResponseDto MapToDto(Users user)
