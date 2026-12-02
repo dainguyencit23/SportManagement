@@ -13,6 +13,7 @@ using SportManagement.Services.Implements;
 using SportManagement.Services.Interfaces;
 using System.Security.Claims;
 using System.Text;
+using SportManagement.Middlewares;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -149,6 +150,9 @@ else
 builder.Services.AddSignalR();
 // Add services to the container.
 builder.Services.AddControllers();
+// ADDED: Turns service exceptions into ProblemDetails responses with the right status code (404, 400, 403, 409...).
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 //builder.Services.AddSwaggerGen();
@@ -248,6 +252,8 @@ using (var scope = app.Services.CreateScope())
         : "DATABASE CONNECTION FAILED!");
 }
 // Configure the HTTP request pipeline.
+// RULE: The exception handler runs first so it catches errors from every later middleware and controller.
+app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
