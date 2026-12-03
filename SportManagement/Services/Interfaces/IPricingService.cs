@@ -60,6 +60,8 @@ namespace SportManagement.Services.Interfaces
         /// <exception cref="KeyNotFoundException">The booking, option, field, or slot does not exist.</exception>
         /// <exception cref="InvalidOperationException">The option does not belong to the booking's recovery or field pricing is invalid.</exception>
         Task<RecoveryPriceDifferenceDto> CalculateRecoveryDifferenceAsync(Guid bookingId, Guid recoveryOptionId);
+        Task<RecoveryPriceDifferenceDto> CalculateRecoveryDifferenceAsync(
+            Guid originalFieldId, Guid replacementFieldId, IEnumerable<Guid> slotIds);
 
         /// <summary>Revalidates a Pending booking using current prices or compares other statuses to stored total (Figure 21).</summary>
         /// <param name="bookingId">The booking to validate.</param>

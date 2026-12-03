@@ -29,7 +29,7 @@ namespace SportManagement.Services.Implements
 
         public async Task<FieldAvailabilityDto?> GetFieldAvailabilityAsync(Guid fieldId, DateTime bookingDate)
         {
-            var localNow = GetLocalNow();
+            var localNow = DateTime.UtcNow.AddHours(7);
             var date = DateOnly.FromDateTime(bookingDate);
             if (date < DateOnly.FromDateTime(localNow))
                 return null;
@@ -44,7 +44,7 @@ namespace SportManagement.Services.Implements
                 date,
                 timeSlots,
                 localNow,
-                GetUtcNow(),
+                DateTime.UtcNow,
                 excludeHoldUserId: null);
 
             return MapFieldAvailability(field!, date, timeSlots, availability);
@@ -55,7 +55,7 @@ namespace SportManagement.Services.Implements
             DateTime bookingDate,
             string? fieldType = null)
         {
-            var localNow = GetLocalNow();
+            var localNow = DateTime.UtcNow.AddHours(7);
             var date = DateOnly.FromDateTime(bookingDate);
             if (date < DateOnly.FromDateTime(localNow))
                 return Array.Empty<FieldAvailabilityDto>();
@@ -75,7 +75,7 @@ namespace SportManagement.Services.Implements
                 return Array.Empty<FieldAvailabilityDto>();
 
             var timeSlots = (await _timeSlotRepo.GetAllAsync()).ToList();
-            var utcNow = GetUtcNow();
+            var utcNow = DateTime.UtcNow;
             var results = new List<FieldAvailabilityDto>(fields.Count);
 
             // Bulk booking and hold lookups could reduce these sequential per-field calls later.
@@ -106,7 +106,7 @@ namespace SportManagement.Services.Implements
             if (!TryNormalizeSlotIds(slotIds, out var requestedSlotIds))
                 return false;
 
-            var localNow = GetLocalNow();
+            var localNow = DateTime.UtcNow.AddHours(7);
             var date = DateOnly.FromDateTime(bookingDate);
             if (date < DateOnly.FromDateTime(localNow))
                 return false;
@@ -124,7 +124,7 @@ namespace SportManagement.Services.Implements
                 date,
                 timeSlots,
                 localNow,
-                GetUtcNow(),
+                DateTime.UtcNow,
                 excludeHoldUserId);
 
             return requestedSlotIds.All(slotId => availability[slotId]);
@@ -140,7 +140,7 @@ namespace SportManagement.Services.Implements
             var field = await _fieldRepo.GetByIdWithCenterNoTrackingAsync(fieldId)
                 ?? throw new KeyNotFoundException("Field not found.");
 
-            var localNow = GetLocalNow();
+            var localNow = DateTime.UtcNow.AddHours(7);
             var date = DateOnly.FromDateTime(bookingDate);
             if (date < DateOnly.FromDateTime(localNow))
                 throw new InvalidOperationException("The booking date cannot be in the past.");
@@ -159,7 +159,7 @@ namespace SportManagement.Services.Implements
                 date,
                 timeSlots,
                 localNow,
-                GetUtcNow(),
+                DateTime.UtcNow,
                 excludeHoldUserId);
             var unavailableSlotIds = requestedSlotIds.Where(slotId => !availability[slotId]).ToList();
             if (unavailableSlotIds.Count > 0)
@@ -253,8 +253,5 @@ namespace SportManagement.Services.Implements
             return string.Join(", ", slotIds);
         }
 
-        private static DateTime GetLocalNow() => DateTime.Now;
-
-        private static DateTime GetUtcNow() => DateTime.UtcNow;
     }
 }

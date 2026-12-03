@@ -22,6 +22,10 @@ namespace SportManagement.Models
         public virtual BookingRecoveries? Recovery { get; set; }
         [Required]
         public Guid FieldId { get; set; }
+        [Required]
+        public Guid OriginalFieldId { get; set; }
+        public Guid? PendingPaymentId { get; set; }
+        public Guid? CompletedPaymentId { get; set; }
         [ForeignKey(nameof(FieldId))]
         public virtual Fields? Field { get; set; }
         public DateOnly? BookingDate { get; set; }

@@ -21,6 +21,15 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(notification => notification.Id == id);
         }
 
+        public Task<Notifications?> GetLatestByRecoveryAndTypeAsync(Guid recoveryId, int type)
+        {
+            return _context.Notifications
+                .AsNoTracking()
+                .Where(notification => notification.RecoveryId == recoveryId && notification.Type == type)
+                .OrderByDescending(notification => notification.CreatedAt)
+                .FirstOrDefaultAsync();
+        }
+
         public async Task<(IEnumerable<Notifications> Items, int TotalCount, int UnreadCount)> GetByUserIdAsync(
             Guid userId,
             int pageNumber,

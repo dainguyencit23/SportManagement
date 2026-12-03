@@ -4,3 +4,20 @@ GET {{SportManagement_HostAddress}}/weatherforecast/
 Accept: application/json
 
 ###
+
+@recoveryId = 00000000-0000-0000-0000-000000000001
+@accessToken = replace-with-player-access-token
+
+### Reject an available recovery offer
+POST {{SportManagement_HostAddress}}/api/booking-recoveries/reject
+Authorization: Bearer {{accessToken}}
+Content-Type: application/json
+
+{
+  "recoveryId": "{{recoveryId}}",
+  "reason": "The replacement options do not work for me."
+}
+
+### Resend the recovery-options notification
+POST {{SportManagement_HostAddress}}/api/booking-recoveries/{{recoveryId}}/notifications/resend
+Authorization: Bearer {{accessToken}}

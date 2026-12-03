@@ -75,6 +75,7 @@ builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
 builder.Services.AddScoped<ITimeSlotRepository, TimeSlotRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 //Services
 builder.Services.AddScoped<INotificationService, NotificationService>();
@@ -92,9 +93,14 @@ builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
 builder.Services.Configure<RefundPolicyOptions>(
     builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
+builder.Services.Configure<RecoverySettings>(
+    builder.Configuration.GetSection(RecoverySettings.SectionName));
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.Configure<PaymentOptions>(
     builder.Configuration.GetSection(PaymentOptions.SectionName));
+builder.Services.AddScoped<IBookingRecoveryService, BookingRecoveryService>();
+builder.Services.AddScoped<IRecoveryClosureService, RecoveryClosureService>();
+builder.Services.AddScoped<IRecoveryOptionService, RecoveryOptionService>();
 
 // ADDED: Registers the singleton mock transaction store and adapter; the mock page is discovered by existing MapControllers.
 builder.Services.AddHttpClient();
@@ -111,7 +117,6 @@ else
 
 builder.Services.AddScoped<ISportCenterService, SportCenterService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
-builder.Services.AddScoped<IRecoveryService, RecoveryService>();
 
 // Email configuration
 builder.Services.Configure<EmailOptions>(

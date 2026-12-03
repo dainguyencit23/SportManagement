@@ -78,6 +78,30 @@ namespace SportManagement.Repositories.Implements
                     && d.HoldSlot.ExpiresAt > currentTime);
         }
 
+        public async Task<Dictionary<Guid, HashSet<Guid>>> GetActiveHeldSlotIdsByFieldsAsync(
+            IReadOnlyCollection<Guid> fieldIds, DateOnly bookingDate, DateTime currentTime)
+        {
+            ArgumentNullException.ThrowIfNull(fieldIds);
+
+            var fields = fieldIds.Distinct().ToArray();
+            if (fields.Length == 0)
+                return new Dictionary<Guid, HashSet<Guid>>();
+
+            var held = await _context.HoldSlotDetails
+                .Where(detail =>
+                    detail.HoldSlot != null &&
+                    fields.Contains(detail.HoldSlot.FieldId) &&
+                    detail.HoldSlot.BookingDate == bookingDate &&
+                    detail.HoldSlot.Status == HoldSlotStatus.Active &&
+                    detail.HoldSlot.ExpiresAt > currentTime)
+                .Select(detail => new { detail.HoldSlot!.FieldId, detail.TimeSlotId })
+                .ToListAsync();
+
+            return held
+                .GroupBy(slot => slot.FieldId)
+                .ToDictionary(group => group.Key, group => group.Select(slot => slot.TimeSlotId).ToHashSet());
+        }
+
         public async Task AddAsync(HoldSlot holdSlot)
         {
             await _context.HoldSlots.AddAsync(holdSlot);

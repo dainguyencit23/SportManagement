@@ -10,6 +10,8 @@
         public DateOnly BookingDate { get; set; }
         public List<Guid> TimeSlotIds { get; set; } = new();
         public decimal Price { get; set; }
+        public decimal PriceDifference { get; set; }
+        public RecoveryAdjustmentType AdjustmentType { get; set; }
         public int Score { get; set; }
     }
 }

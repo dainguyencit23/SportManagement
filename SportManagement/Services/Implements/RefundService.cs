@@ -1,5 +1,3 @@
-using System.Data;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SportManagement.Data;
@@ -9,8 +7,9 @@ using SportManagement.DTOs.Payments.Gateway;
 using SportManagement.DTOs.Refunds.Requests;
 using SportManagement.DTOs.Refunds.Responses;
 using SportManagement.Models;
-using SportManagement.Services.Exceptions;
+using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Interfaces;
+using static SportManagement.Services.Implements.RecoveryRules;
 
 namespace SportManagement.Services.Implements;
 
@@ -20,6 +19,7 @@ public sealed class RefundService : IRefundService
     // TEAM-DECISION: D25 proposes an InitiatorType column to replace this prefix.
     private const string ReasonMetadataPrefix = "[RefundMeta:";
     private readonly AppDbContext _context;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IPaymentGateway _paymentGateway;
     private readonly INotificationService _notificationService;
     private readonly ILogger<RefundService> _logger;
@@ -33,12 +33,14 @@ public sealed class RefundService : IRefundService
     /// <param name="logger">The service logger.</param>
     public RefundService(
         AppDbContext context,
+        IUnitOfWork unitOfWork,
         IPaymentGateway paymentGateway,
         INotificationService notificationService,
         IOptions<RefundPolicyOptions> options,
         ILogger<RefundService> logger)
     {
         _context = context;
+        _unitOfWork = unitOfWork;
         _paymentGateway = paymentGateway;
         _notificationService = notificationService;
         _logger = logger;
@@ -56,116 +58,361 @@ public sealed class RefundService : IRefundService
         if (request.Reason?.Length > 450)
             throw new ArgumentException("The refund reason cannot exceed 450 characters.", nameof(request));
 
-        var creation = await ExecuteSerializableTransactionAsync(async () =>
-        {
-            var booking = await _context.Bookings
-                .Include(item => item.Field)
-                    .ThenInclude(field => field!.SportCenter)
-                .Include(item => item.BookingSlots)
-                    .ThenInclude(slot => slot.Slot)
-                .FirstOrDefaultAsync(item => item.Id == request.BookingId)
-                ?? throw new KeyNotFoundException("Booking not found.");
-
-            if (request.InitiatorType == RefundInitiatorType.PlayerCancellation)
-            {
-                if (!playerId.HasValue || playerId.Value == Guid.Empty)
-                    throw new ArgumentException("A player ID is required for a player cancellation.", nameof(playerId));
-                if (booking.UserId != playerId.Value)
-                    throw new InvalidOperationException("Only the booking's player can request a cancellation refund.");
-            }
-            else
-            {
-                // RULE: System initiator types are accepted only from trusted internal callers; playerId must be null.
-                if (playerId.HasValue)
-                    throw new ArgumentException("System-initiated refunds must not specify a player ID.", nameof(playerId));
-            }
-
-            var successfulPayments = await _context.Payments
-                .Where(payment => payment.BookingId == request.BookingId && payment.Status == PaymentStatus.Succeeded)
-                .OrderBy(payment => payment.CreatedAt)
-                .ToListAsync();
-            EnsureAtMostOneSuccessfulPayment(successfulPayments.Count, request.BookingId);
-            if (successfulPayments.Count == 0)
-                throw new InvalidOperationException("The booking has no successful payment to refund.");
-
-            var payment = successfulPayments[0];
-            ValidateRefundablePayment(payment);
-
-            if (request.InitiatorType == RefundInitiatorType.PlayerCancellation)
-            {
-                var existingReasons = await _context.Refunds
-                    .AsNoTracking()
-                    .Where(refund => refund.Status != RefundStatus.Rejected
-                        && refund.Payment != null
-                        && refund.Payment.BookingId == request.BookingId)
-                    .Select(refund => refund.Reason)
-                    .ToListAsync();
-                if (existingReasons.Any(reason => GetInitiatorType(reason) == RefundInitiatorType.PlayerCancellation))
-                    throw new InvalidOperationException("A cancellation refund already exists for this booking");
-            }
-
-            // RULE: NetPaid counts every refund except Rejected, including Pending, Approved, Processing, Succeeded, and Failed.
-            var netPaid = await CalculateNetPaidAsync(request.BookingId);
-            if (netPaid <= 0m)
-                throw new InvalidOperationException("The booking has no remaining net paid amount to refund.");
-
-            var requestedAmount = netPaid;
-            if (request.InitiatorType == RefundInitiatorType.PlayerCancellation)
-            {
-                requestedAmount = CalculatePlayerCancellationRefund(payment, booking, DateTime.Now).RequestedAmount;
-            }
-
-            // TEAM-DECISION: D23 rounds down to whole VND and stores exactly the amount sent to the gateway.
-            // TEAM-DECISION: D26 calculates player cancellation percentages from payment.Amount, then caps by NetPaid.
-            var amount = decimal.Floor(Math.Min(requestedAmount, netPaid));
-            if (amount <= 0m)
-                throw new InvalidOperationException("The calculated refund amount is zero after rounding down to whole VND.");
-            if (amount > netPaid)
-                throw new InvalidOperationException("The calculated refund exceeds the booking's net paid amount.");
-            var isFullRefund = amount >= payment.Amount;
-
-            var now = DateTime.UtcNow;
-            var refund = new Refund
-            {
-                PaymentId = payment.Id,
-                Amount = amount,
-                Reason = EncodeReason(request.InitiatorType, isFullRefund, request.Reason),
-                Status = request.InitiatorType == RefundInitiatorType.PlayerCancellation
-                    ? RefundStatus.Pending
-                    : RefundStatus.Approved,
-                ReviewedBy = null,
-                ReviewedAt = request.InitiatorType == RefundInitiatorType.PlayerCancellation ? null : now,
-                CreatedAt = now
-            };
-
-            // RULE: Refunds are separate rows; this service never changes Payments.Status.
-            await _context.Refunds.AddAsync(refund);
-            await _context.SaveChangesAsync();
-
-            return (refund.Id, booking.Field?.SportCenter?.OwnerId
-                ?? throw new InvalidOperationException("The booking's sport center owner could not be determined."), booking.UserId);
-        });
-
         if (request.InitiatorType == RefundInitiatorType.PlayerCancellation)
         {
+            if (!playerId.HasValue || playerId.Value == Guid.Empty)
+                throw new ArgumentException("A player ID is required for a player cancellation.", nameof(playerId));
+
+            var playerRefund = await CreatePlayerCancellationRefundRowsAsync(
+                playerId.Value, request.BookingId, request.Reason);
             await NotifySafelyAsync(
                 () => _notificationService.CreateAsync(new CreateNotificationDto
                 {
-                    UserId = creation.Item2,
+                    UserId = playerRefund.OwnerId,
                     Title = "New refund request",
                     Message = "A player has requested a refund for a booking at your sport center.",
                     Type = NotificationTypes.General,
                     BookingId = request.BookingId
                 }),
                 "new refund request",
-                creation.Id);
-        }
-        else
-        {
-            await ProcessApprovedRefundAsync(creation.Id);
+                playerRefund.RefundIds[0]);
+            return await GetRefundDetailOrThrowAsync(playerRefund.RefundIds[0]);
         }
 
-        return await GetRefundDetailOrThrowAsync(creation.Id);
+        if (playerId.HasValue)
+            throw new ArgumentException("System-initiated refunds must not specify a player ID.", nameof(playerId));
+
+        var refundIds = await CreateSystemRefundRowsAsync(
+            request.BookingId,
+            null,
+            request.InitiatorType,
+            request.Reason,
+            $"system-refund:{request.BookingId:N}:{(int)request.InitiatorType}");
+        foreach (var refundId in refundIds)
+            await ProcessApprovedRefundAsync(refundId);
+        return await GetRefundDetailOrThrowAsync(refundIds[0]);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> CreateRecoveryRefundAsync(
+        Guid bookingId,
+        decimal amount,
+        string reason,
+        string idempotencyKey)
+    {
+        ValidateId(bookingId, nameof(bookingId));
+        if (amount <= 0m || decimal.Truncate(amount) != amount)
+            throw new ArgumentOutOfRangeException(nameof(amount), "Recovery refunds must be a positive whole amount of VND.");
+        if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 150)
+            throw new ArgumentException("A recovery refund idempotency key of at most 150 characters is required.", nameof(idempotencyKey));
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("A refund reason is required.", nameof(reason));
+        if (reason.Length > 450)
+            throw new ArgumentException("The refund reason cannot exceed 450 characters.", nameof(reason));
+
+        return await CreateAndProcessRecoveryRefundAsync(
+            bookingId, amount, reason, idempotencyKey);
+    }
+
+    /// <inheritdoc />
+    public async Task<bool> CreateRecoveryPaymentRefundAsync(
+        Guid paymentId,
+        decimal amount,
+        string reason,
+        string idempotencyKey)
+    {
+        ValidateId(paymentId, nameof(paymentId));
+        if (amount <= 0m || decimal.Truncate(amount) != amount)
+            throw new ArgumentOutOfRangeException(nameof(amount), "Recovery refunds must be a positive whole amount of VND.");
+        if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 150)
+            throw new ArgumentException("A recovery refund idempotency key of at most 150 characters is required.", nameof(idempotencyKey));
+        if (string.IsNullOrWhiteSpace(reason))
+            throw new ArgumentException("A refund reason is required.", nameof(reason));
+        if (reason.Length > 450)
+            throw new ArgumentException("The refund reason cannot exceed 450 characters.", nameof(reason));
+
+        var payment = await _context.Payments
+            .AsNoTracking()
+            .FirstOrDefaultAsync(item => item.Id == paymentId)
+            ?? throw new KeyNotFoundException("Payment not found.");
+        if (!payment.RecoveryOptionId.HasValue || payment.Status != PaymentStatus.Succeeded)
+            throw new InvalidOperationException("Only a successful recovery payment can be refunded by this operation.");
+
+        var alreadyRefundedOutsideOperation = await _context.Refunds
+            .AsNoTracking()
+            .Where(item => item.PaymentId == paymentId
+                && item.Status != RefundStatus.Rejected
+                && (item.IdempotencyKey == null
+                    || !item.IdempotencyKey.StartsWith(idempotencyKey + ":")))
+            .SumAsync(item => (decimal?)item.Amount) ?? 0m;
+        var targetAmount = Math.Min(amount, Math.Max(0m, payment.Amount - alreadyRefundedOutsideOperation));
+        if (targetAmount <= 0m)
+            return true;
+
+        return await CreateAndProcessRecoveryRefundAsync(
+            payment.BookingId, targetAmount, reason, idempotencyKey, paymentId);
+    }
+
+    private async Task<bool> CreateAndProcessRecoveryRefundAsync(
+        Guid bookingId,
+        decimal amount,
+        string reason,
+        string idempotencyKey,
+        Guid? paymentId = null)
+    {
+        var refundIds = await CreateSystemRefundRowsAsync(
+            bookingId, amount, RefundInitiatorType.Recovery, reason, idempotencyKey, paymentId);
+        foreach (var refundId in refundIds)
+        {
+            var refund = await LoadRefundForActionAsync(refundId)
+                ?? throw new KeyNotFoundException("Refund not found.");
+            if (refund.Status == RefundStatus.Approved)
+                await ProcessApprovedRefundAsync(refundId);
+        }
+
+        var statuses = await _context.Refunds
+            .AsNoTracking()
+            .Where(item => refundIds.Contains(item.Id))
+            .Select(item => item.Status)
+            .ToListAsync();
+        return statuses.Count == refundIds.Count && statuses.All(status => status == RefundStatus.Succeeded);
+    }
+
+    /// <inheritdoc />
+    public async Task<int> RetryRecoveryRefundsAsync(int maxCount)
+    {
+        if (maxCount < 1 || maxCount > 500)
+            throw new ArgumentOutOfRangeException(nameof(maxCount), "The retry count must be between 1 and 500.");
+
+        var ids = await _context.Refunds
+            .AsNoTracking()
+            .Where(item => item.Status == RefundStatus.Failed
+                && item.IdempotencyKey != null
+                && item.Reason != null
+                && item.Reason.StartsWith($"{ReasonMetadataPrefix}{(int)RefundInitiatorType.Recovery}:"))
+            .OrderBy(item => item.CreatedAt)
+            .Select(item => item.Id)
+            .Take(maxCount)
+            .ToListAsync();
+
+        var retried = 0;
+        foreach (var id in ids)
+        {
+            try
+            {
+                await RetryFailedRefundCoreAsync(id, ownerId: null);
+
+                var finalStatus = await _context.Refunds
+                    .AsNoTracking()
+                    .Where(item => item.Id == id)
+                    .Select(item => (RefundStatus?)item.Status)
+                    .FirstOrDefaultAsync();
+                if (finalStatus == RefundStatus.Succeeded)
+                    retried++;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception, "Recovery refund retry failed for refund {RefundId}.", id);
+            }
+        }
+
+        return retried;
+    }
+
+    public Task<bool> HasRecoveryRefundAsync(string idempotencyKey)
+    {
+        if (string.IsNullOrWhiteSpace(idempotencyKey) || idempotencyKey.Length > 150)
+            throw new ArgumentException("A recovery refund idempotency key of at most 150 characters is required.", nameof(idempotencyKey));
+
+        return _context.Refunds
+            .AsNoTracking()
+            .AnyAsync(item => item.IdempotencyKey == idempotencyKey
+                || item.IdempotencyKey != null
+                    && item.IdempotencyKey.StartsWith(idempotencyKey + ":"));
+    }
+
+    private async Task<List<Guid>> CreateSystemRefundRowsAsync(
+        Guid bookingId,
+        decimal? requestedAmount,
+        RefundInitiatorType initiatorType,
+        string? reason,
+        string idempotencyKey,
+        Guid? onlyPaymentId = null)
+    {
+        return await ExecuteSerializableTransactionAsync(async () =>
+        {
+            var bookingExists = await _context.Bookings.AnyAsync(item => item.Id == bookingId);
+            if (!bookingExists)
+                throw new KeyNotFoundException("Booking not found.");
+
+            var existing = await _context.Refunds
+                .Where(item => item.IdempotencyKey != null
+                    && (item.IdempotencyKey == idempotencyKey
+                        || item.IdempotencyKey.StartsWith(idempotencyKey + ":")))
+                .OrderBy(item => item.CreatedAt)
+                .ToListAsync();
+            if (requestedAmount == null && existing.Count > 0)
+                return existing.Select(item => item.Id).ToList();
+
+            var payments = await _context.Payments
+                .Where(item => item.BookingId == bookingId
+                    && item.Status == PaymentStatus.Succeeded
+                    && (!onlyPaymentId.HasValue || item.Id == onlyPaymentId.Value))
+                .OrderBy(item => item.CreatedAt)
+                .ToListAsync();
+            if (payments.Count == 0)
+                throw new InvalidOperationException("The booking has no successful payment to refund.");
+
+            var paymentIds = payments.Select(item => item.Id).ToList();
+            var priorRefunds = await _context.Refunds
+                .Where(item => paymentIds.Contains(item.PaymentId) && item.Status != RefundStatus.Rejected)
+                .ToListAsync();
+            var alreadyAllocated = existing.Sum(item => item.Amount);
+            var netPaid = payments.Sum(item => item.Amount) - priorRefunds.Sum(item => item.Amount);
+            var amount = requestedAmount ?? netPaid;
+            var outstanding = amount - alreadyAllocated;
+            if (outstanding <= 0m)
+                return existing.Select(item => item.Id).ToList();
+            if (outstanding > netPaid)
+                throw new InvalidOperationException("The requested recovery refund exceeds the booking's remaining net paid amount.");
+            if (decimal.Truncate(outstanding) != outstanding)
+                throw new InvalidOperationException("System refunds must be a whole amount of VND.");
+
+            var resultIds = existing.Select(item => item.Id).ToList();
+            var now = DateTime.UtcNow;
+            foreach (var payment in payments)
+            {
+                var existingForPayment = existing.FirstOrDefault(item =>
+                    string.Equals(item.IdempotencyKey, $"{idempotencyKey}:{payment.Id:N}", StringComparison.Ordinal));
+                if (existingForPayment != null)
+                    continue;
+
+                var allocated = priorRefunds
+                    .Where(item => item.PaymentId == payment.Id)
+                    .Sum(item => item.Amount);
+                var available = payment.Amount - allocated;
+                if (available <= 0m)
+                    continue;
+
+                var refundAmount = Math.Min(available, outstanding);
+                ValidateRefundablePayment(payment);
+                var refund = new Refund
+                {
+                    PaymentId = payment.Id,
+                    Amount = refundAmount,
+                    IdempotencyKey = $"{idempotencyKey}:{payment.Id:N}",
+                    Reason = EncodeReason(initiatorType, refundAmount >= payment.Amount, reason),
+                    Status = RefundStatus.Approved,
+                    ReviewedAt = now,
+                    CreatedAt = now
+                };
+                await _context.Refunds.AddAsync(refund);
+                resultIds.Add(refund.Id);
+                outstanding -= refundAmount;
+                if (outstanding <= 0m)
+                    break;
+            }
+
+            if (outstanding > 0m)
+                throw new InvalidOperationException("The booking does not have enough refundable net paid amount.");
+
+            await _context.SaveChangesAsync();
+            return resultIds;
+        });
+    }
+
+    private async Task<(List<Guid> RefundIds, Guid OwnerId)> CreatePlayerCancellationRefundRowsAsync(
+        Guid playerId,
+        Guid bookingId,
+        string? reason)
+    {
+        return await ExecuteSerializableTransactionAsync(async () =>
+        {
+            var booking = await _context.Bookings
+                .Include(item => item.Field)
+                    .ThenInclude(field => field!.SportCenter)
+                .Include(item => item.BookingSlots)
+                    .ThenInclude(slot => slot.Slot)
+                .FirstOrDefaultAsync(item => item.Id == bookingId)
+                ?? throw new KeyNotFoundException("Booking not found.");
+            if (booking.UserId != playerId)
+                throw new InvalidOperationException("Only the booking's player can request a cancellation refund.");
+
+            var successfulPayments = await _context.Payments
+                .Where(item => item.BookingId == bookingId && item.Status == PaymentStatus.Succeeded)
+                .OrderBy(item => item.CreatedAt)
+                .ToListAsync();
+            if (successfulPayments.Count == 0)
+                throw new InvalidOperationException("The booking has no successful payment to refund.");
+            EnsureAtMostOneSuccessfulPayment(
+                successfulPayments.Count(item => item.RecoveryOptionId == null),
+                bookingId);
+            foreach (var payment in successfulPayments)
+                ValidateRefundablePayment(payment);
+
+            var existingReasons = await _context.Refunds
+                .AsNoTracking()
+                .Where(item => item.Status != RefundStatus.Rejected
+                    && item.Payment != null
+                    && item.Payment.BookingId == bookingId)
+                .Select(item => item.Reason)
+                .ToListAsync();
+            if (existingReasons.Any(storedReason =>
+                    GetInitiatorType(storedReason) == RefundInitiatorType.PlayerCancellation))
+            {
+                throw new InvalidOperationException("A cancellation refund already exists for this booking.");
+            }
+
+            var netPaid = await CalculateNetPaidAsync(bookingId);
+            var totalPaid = successfulPayments.Sum(item => item.Amount);
+            var calculation = CalculatePlayerCancellationRefund(booking, DateTime.UtcNow.AddHours(7), totalPaid);
+            var requested = decimal.Floor(Math.Min(calculation.RequestedAmount, netPaid));
+            if (requested <= 0m)
+                throw new InvalidOperationException("The calculated refund amount is zero after rounding down to whole VND.");
+
+            var paymentIds = successfulPayments.Select(item => item.Id).ToList();
+            var existingRefunds = await _context.Refunds
+                .Where(item => paymentIds.Contains(item.PaymentId) && item.Status != RefundStatus.Rejected)
+                .ToListAsync();
+            var remaining = requested;
+            var refundIds = new List<Guid>();
+            var now = DateTime.UtcNow;
+
+            foreach (var payment in successfulPayments)
+            {
+                var alreadyRefunded = existingRefunds
+                    .Where(item => item.PaymentId == payment.Id)
+                    .Sum(item => item.Amount);
+                var available = payment.Amount - alreadyRefunded;
+                if (available <= 0m)
+                    continue;
+
+                var amount = Math.Min(available, remaining);
+                var refund = new Refund
+                {
+                    PaymentId = payment.Id,
+                    Amount = amount,
+                    Reason = EncodeReason(
+                        RefundInitiatorType.PlayerCancellation,
+                        amount >= payment.Amount,
+                        reason),
+                    Status = RefundStatus.Pending,
+                    CreatedAt = now
+                };
+                await _context.Refunds.AddAsync(refund);
+                refundIds.Add(refund.Id);
+                remaining -= amount;
+                if (remaining <= 0m)
+                    break;
+            }
+
+            if (remaining > 0m)
+                throw new InvalidOperationException("The booking does not have enough refundable net paid amount.");
+
+            await _context.SaveChangesAsync();
+            return (refundIds, booking.Field?.SportCenter?.OwnerId
+                ?? throw new InvalidOperationException("The booking's sport center owner could not be determined."));
+        });
     }
 
     /// <inheritdoc />
@@ -248,14 +495,9 @@ public sealed class RefundService : IRefundService
         return await GetRefundDetailOrThrowAsync(request.RefundId);
     }
 
-    private async Task ExecuteSerializableTransactionAsync(Func<Task> operation)
-    {
-        await ExecuteSerializableTransactionAsync(async () =>
-        {
-            await operation();
-            return true;
-        });
-    }
+    private Task ExecuteSerializableTransactionAsync(Func<Task> operation) =>
+        ServiceExecutionHelpers.ExecuteSerializableTransactionAsync(
+            _unitOfWork, operation, "refund");
 
     /// <inheritdoc />
     public async Task<RefundDetailDto> RetryFailedAsync(Guid refundId, Guid ownerId)
@@ -264,9 +506,20 @@ public sealed class RefundService : IRefundService
         ValidateId(refundId, nameof(refundId));
         ValidateId(ownerId, nameof(ownerId));
 
-        var refund = await LoadRefundForActionAsync(refundId)
+        await RetryFailedRefundCoreAsync(refundId, ownerId);
+
+        return await GetRefundDetailOrThrowAsync(refundId);
+    }
+
+    private async Task RetryFailedRefundCoreAsync(Guid refundId, Guid? ownerId)
+    {
+        var refund = await LoadRefundWithPaymentAsync(refundId)
             ?? throw new KeyNotFoundException("Refund not found.");
-        EnsureOwner(refund, ownerId);
+        if (ownerId.HasValue)
+            EnsureOwner(refund, ownerId.Value);
+        else if (GetInitiatorType(refund.Reason) != RefundInitiatorType.Recovery)
+            throw new UnauthorizedAccessException("System retries are limited to recovery refunds.");
+
         if (refund.Status != RefundStatus.Failed)
             throw new InvalidOperationException("Only Failed refunds can be retried.");
 
@@ -280,17 +533,16 @@ public sealed class RefundService : IRefundService
 
         if (gatewayStatus.Status == GatewayRefundStatus.Succeeded)
         {
-            await ApplyDefinitiveGatewayResultAsync(refundId, gatewayStatus, RefundStatus.Failed, allowProcessing: true);
-            return await GetRefundDetailOrThrowAsync(refundId);
+            await ApplyDefinitiveGatewayResultAsync(
+                refundId, gatewayStatus, RefundStatus.Failed, allowProcessing: true);
+            return;
         }
 
         if (gatewayStatus.Status == GatewayRefundStatus.Pending)
         {
             await ExecuteSerializableTransactionAsync(async () =>
             {
-                var current = await LoadRefundForActionAsync(refundId)
-                    ?? throw new KeyNotFoundException("Refund not found.");
-                EnsureOwner(current, ownerId);
+                await EnsureRetryStillAllowedAsync(refundId, ownerId);
                 var updated = await _context.Refunds
                     .Where(item => item.Id == refundId && item.Status == RefundStatus.Failed)
                     .ExecuteUpdateAsync(setters => setters
@@ -299,17 +551,12 @@ public sealed class RefundService : IRefundService
                 if (updated != 1)
                     throw new InvalidOperationException("The refund is no longer Failed.");
             });
-            return await GetRefundDetailOrThrowAsync(refundId);
+            return;
         }
 
         var mayRetry = await ExecuteSerializableTransactionAsync(async () =>
         {
-            var current = await LoadRefundForActionAsync(refundId)
-                ?? throw new KeyNotFoundException("Refund not found.");
-            EnsureOwner(current, ownerId);
-            if (current.Status != RefundStatus.Failed)
-                throw new InvalidOperationException("Only Failed refunds can be retried.");
-
+            await EnsureRetryStillAllowedAsync(refundId, ownerId);
             var updated = await _context.Refunds
                 .Where(item => item.Id == refundId && item.Status == RefundStatus.Failed)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.Status, RefundStatus.Processing));
@@ -318,8 +565,19 @@ public sealed class RefundService : IRefundService
 
         if (mayRetry)
             await CallGatewayAndApplyResultAsync(refundId, gatewayRequest);
+    }
 
-        return await GetRefundDetailOrThrowAsync(refundId);
+    private async Task EnsureRetryStillAllowedAsync(Guid refundId, Guid? ownerId)
+    {
+        var current = await LoadRefundForActionAsync(refundId)
+            ?? throw new KeyNotFoundException("Refund not found.");
+        if (ownerId.HasValue)
+            EnsureOwner(current, ownerId.Value);
+        else if (GetInitiatorType(current.Reason) != RefundInitiatorType.Recovery)
+            throw new UnauthorizedAccessException("System retries are limited to recovery refunds.");
+
+        if (current.Status != RefundStatus.Failed)
+            throw new InvalidOperationException("The refund is no longer Failed.");
     }
 
     /// <inheritdoc />
@@ -432,15 +690,20 @@ public sealed class RefundService : IRefundService
             ?? throw new KeyNotFoundException("Booking not found.");
         var successfulPayments = await _context.Payments
             .AsNoTracking()
-            .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
+            .Where(payment => payment.BookingId == bookingId
+                && payment.Status == PaymentStatus.Succeeded
+                && payment.RecoveryOptionId == null)
             .OrderBy(payment => payment.CreatedAt)
             .ToListAsync();
-        EnsureAtMostOneSuccessfulPayment(successfulPayments.Count, bookingId);
 
         var netPaid = await CalculateNetPaidAsync(bookingId);
-        var localNow = DateTime.Now;
+        var localNow = DateTime.UtcNow.AddHours(7);
+        var totalPaid = await _context.Payments
+            .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
+            .SumAsync(payment => (decimal?)payment.Amount) ?? 0m;
         var percentage = GetPlayerCancellationRefundPercentage(booking, localNow);
-        var payment = successfulPayments.SingleOrDefault();
+        EnsureAtMostOneSuccessfulPayment(successfulPayments.Count, bookingId);
+        var payment = successfulPayments.FirstOrDefault();
         if (payment is null)
         {
             return new CancellationRefundQuoteDto
@@ -470,7 +733,7 @@ public sealed class RefundService : IRefundService
             };
         }
 
-        var calculation = CalculatePlayerCancellationRefund(payment, booking, localNow);
+        var calculation = CalculatePlayerCancellationRefund(booking, localNow, totalPaid);
         var refundAmount = netPaid <= 0m
             ? 0m
             : decimal.Floor(Math.Min(calculation.RequestedAmount, netPaid));
@@ -638,7 +901,6 @@ public sealed class RefundService : IRefundService
             .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
             .Select(payment => payment.Amount)
             .ToListAsync();
-        EnsureAtMostOneSuccessfulPayment(successfulAmounts.Count, bookingId);
 
         var paid = successfulAmounts.Sum();
         var refunded = await _context.Refunds
@@ -651,19 +913,19 @@ public sealed class RefundService : IRefundService
     }
 
     private (decimal Percentage, decimal RequestedAmount) CalculatePlayerCancellationRefund(
-        Payments payment,
         Bookings booking,
-        DateTime localNow)
+        DateTime localNow,
+        decimal totalPaid)
     {
         var percentage = GetPlayerCancellationRefundPercentage(booking, localNow);
-        var requestedAmount = payment.Amount * percentage / 100m;
+        var requestedAmount = totalPaid * percentage / 100m;
         return (percentage, requestedAmount);
     }
 
     private decimal GetPlayerCancellationRefundPercentage(Bookings booking, DateTime localNow)
     {
         var start = GetBookingStart(booking);
-        // ASSUMPTION: BookingDate and slot StartTime use server-local time, as in BookingService.
+        // BookingDate and slot StartTime are interpreted in the configured business time zone.
         var hoursBeforeStart = (decimal)Math.Max(0d, (start - localNow).TotalHours);
         return _options.PlayerCancellationTiers
             .Where(item => item.MinimumHoursBeforeStart <= hoursBeforeStart)
@@ -740,21 +1002,6 @@ public sealed class RefundService : IRefundService
             throw new InvalidOperationException("The VNPay payment is missing its gateway transaction number or creation time and cannot be refunded.");
     }
 
-    private static DateTime GetBookingStart(Bookings booking)
-    {
-        if (!booking.BookingDate.HasValue)
-            throw new InvalidOperationException("The booking must have a date to calculate its cancellation refund.");
-
-        var startTimes = booking.BookingSlots
-            .Where(slot => slot.Slot?.StartTime.HasValue == true)
-            .Select(slot => slot.Slot!.StartTime!.Value)
-            .ToList();
-        if (startTimes.Count == 0)
-            throw new InvalidOperationException("The booking has no slot with a start time.");
-
-        return booking.BookingDate.Value.ToDateTime(startTimes.Min());
-    }
-
     private static string EncodeReason(RefundInitiatorType initiatorType, bool isFullRefund, string? reason)
     {
         return $"{ReasonMetadataPrefix}{(int)initiatorType}:{(isFullRefund ? 1 : 0)}]{reason?.Trim()}";
@@ -826,7 +1073,7 @@ public sealed class RefundService : IRefundService
     private static void EnsureOwner(Refund refund, Guid ownerId)
     {
         if (refund.Payment?.Booking?.Field?.SportCenter?.OwnerId != ownerId)
-            throw new InvalidOperationException("Only the sport center owner can perform this refund operation.");
+            throw new UnauthorizedAccessException("Only the sport center owner can perform this refund operation.");
     }
 
     private static void EnsureAtMostOneSuccessfulPayment(int count, Guid bookingId)
@@ -838,8 +1085,7 @@ public sealed class RefundService : IRefundService
 
     private static void ValidateId(Guid id, string parameterName)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("ID must not be empty.", parameterName);
+        ServiceExecutionHelpers.ValidateId(id, parameterName, "ID must not be empty.");
     }
 
     private static void ValidateOptions(RefundPolicyOptions options)
@@ -861,54 +1107,11 @@ public sealed class RefundService : IRefundService
             throw new InvalidOperationException("RefundPolicy:PlayerCancellationTiers must include a zero-hour tier.");
     }
 
-    private async Task NotifySafelyAsync(Func<Task> notification, string eventName, Guid refundId)
-    {
-        try
-        {
-            await notification();
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(exception, "Failed to send the {EventName} notification for refund {RefundId}.", eventName, refundId);
-        }
-    }
+    private Task NotifySafelyAsync(Func<Task> notification, string eventName, Guid refundId) =>
+        ServiceExecutionHelpers.TrySendNotificationAsync(
+            _logger, notification, eventName, "refund", refundId, LogLevel.Error);
 
-    private async Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation)
-    {
-        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        try
-        {
-            var result = await operation();
-            await transaction.CommitAsync();
-            return result;
-        }
-        catch (Exception exception)
-        {
-            try
-            {
-                await transaction.RollbackAsync();
-            }
-            catch (Exception rollbackException)
-            {
-                _logger.LogError(rollbackException, "Rollback failed while handling a refund operation failure.");
-            }
-
-            if (ContainsSqlServerDeadlock(exception))
-                throw new ConcurrencyConflictException(
-                    "The refund operation conflicted with another database transaction. Please retry the request.",
-                    exception);
-            throw;
-        }
-    }
-
-    private static bool ContainsSqlServerDeadlock(Exception exception)
-    {
-        for (Exception? current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is SqlException sqlException && sqlException.Number == 1205)
-                return true;
-        }
-
-        return false;
-    }
+    private Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation) =>
+        ServiceExecutionHelpers.ExecuteSerializableTransactionAsync(
+            _unitOfWork, operation, "refund");
 }

@@ -28,6 +28,7 @@ namespace SportManagement.Services.Interfaces
         // Recovery notifications
         Task NotifyRecoveryCreatedAsync(Guid recoveryId);
         Task NotifyRecoveryOptionsAvailableAsync(Guid recoveryId);
+        Task ResendRecoveryOptionsAvailableAsync(Guid recoveryId);
         Task NotifyRecoveryAcceptedAsync(Guid recoveryId);
         Task NotifyRecoveryRejectedAsync(Guid recoveryId);
         Task NotifyRecoveryExpiredAsync(Guid recoveryId);

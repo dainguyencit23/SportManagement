@@ -3,7 +3,7 @@ using SportManagement.DTOs.Availability.Responses;
 namespace SportManagement.Services.Interfaces
 {
     /// <remarks>
-    /// "Today" and slot-start checks use server local time; the server time zone is assumed to match the sport center's.
+    /// "Today" and slot-start checks use Vietnam local time (UTC+07:00).
     /// HoldSlot.ExpiresAt is expected to be stored in UTC.
     /// </remarks>
     public interface IAvailabilityService

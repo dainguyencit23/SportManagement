@@ -32,6 +32,8 @@ namespace SportManagement.Models
         public Guid Id { get; set; } = Guid.NewGuid();
         [Required]
         public Guid BookingId { get; set; }
+        public Guid? RecoveryOptionId { get; set; }
+        public bool RecoveryHandled { get; set; }
         [ForeignKey(nameof(BookingId))]
         public virtual Bookings? Booking { get; set; }
         public virtual ICollection<Refund> Refunds { get; set; } = new List<Refund>();

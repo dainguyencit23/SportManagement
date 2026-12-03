@@ -309,8 +309,18 @@ namespace SportManagement.Repositories.Implements
 
             foreach (var r in recoveries)
             {
-                r.Status = BookingRecoveryStatus.Expired;
+                r.Status = BookingRecoveryStatus.Rejected;
                 r.ResolvedAt = DateTime.UtcNow;
+            }
+
+            var recoveryIds = recoveries.Select(recovery => recovery.Id).ToArray();
+            if (recoveryIds.Length > 0)
+            {
+                await _context.RecoveryOptions
+                    .Where(option => recoveryIds.Contains(option.RecoveryId)
+                        && option.Status == RecoveryOptionStatus.Available)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(option => option.Status, RecoveryOptionStatus.Expired));
             }
 
             await _context.SaveChangesAsync();

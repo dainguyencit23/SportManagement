@@ -312,6 +312,7 @@ public partial class AppDbContext : DbContext
                 .HasDefaultValue(0m);
 
             entity.Property(e => e.Status).HasDefaultValue(PaymentStatus.Pending);
+            entity.Property(e => e.RecoveryHandled).HasDefaultValue(false);
 
             entity.Property(e => e.CreatedAt)
                 .HasColumnType("datetime")
@@ -321,6 +322,13 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.ExpiresAt).HasColumnType("datetime");
             entity.Property(e => e.GatewayTransactionNo).HasMaxLength(100);
             entity.Property(e => e.GatewayResponseCode).HasMaxLength(20);
+
+            entity.HasOne<RecoveryOptions>()
+                .WithMany()
+                .HasForeignKey(e => e.RecoveryOptionId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_Payments_RecoveryOptions");
 
             entity.HasOne(d => d.Booking)
                 .WithMany(p => p.Payments)
@@ -437,12 +445,16 @@ public partial class AppDbContext : DbContext
             entity.Property(e => e.GatewayResponseCode).HasMaxLength(20);
             entity.Property(e => e.ReviewedAt).HasColumnType("datetime");
             entity.Property(e => e.RejectReason).HasMaxLength(500);
+            entity.Property(e => e.IdempotencyKey).HasMaxLength(200);
 
             entity.HasIndex(e => new
             {
                 e.PaymentId,
                 e.CreatedAt
             });
+            entity.HasIndex(e => e.IdempotencyKey)
+                .IsUnique()
+                .HasFilter("[IdempotencyKey] IS NOT NULL");
 
             entity.HasOne(d => d.Payment)
                 .WithMany(p => p.Refunds)
@@ -483,11 +495,39 @@ public partial class AppDbContext : DbContext
                 .HasColumnType("datetime")
                 .HasDefaultValueSql("getutcdate()");
 
+            entity.HasIndex(e => e.OriginalFieldId);
+            entity.HasIndex(e => e.CompletedPaymentId)
+                .IsUnique()
+                .HasFilter("[CompletedPaymentId] IS NOT NULL");
+            entity.HasIndex(e => e.PendingPaymentId)
+                .IsUnique()
+                .HasFilter("[PendingPaymentId] IS NOT NULL");
+
             entity.HasOne(d => d.Field)
                 .WithMany(p => p.RecoveryOptions)
                 .HasForeignKey(d => d.FieldId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_RecoveryOptions_Fields");
+
+            entity.HasOne<Fields>()
+                .WithMany()
+                .HasForeignKey(e => e.OriginalFieldId)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_RecoveryOptions_OriginalFields");
+
+            entity.HasOne<Payments>()
+                .WithMany()
+                .HasForeignKey(e => e.PendingPaymentId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_RecoveryOptions_PendingPayments");
+
+            entity.HasOne<Payments>()
+                .WithMany()
+                .HasForeignKey(e => e.CompletedPaymentId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Restrict)
+                .HasConstraintName("FK_RecoveryOptions_CompletedPayments");
 
             entity.HasOne(d => d.Recovery)
                 .WithMany(p => p.RecoveryOptions)
