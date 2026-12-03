@@ -1,8 +1,12 @@
-﻿namespace SportManagement.DTOs.BookingRecoveries.Responses
+﻿using SportManagement.Models;
+
+namespace SportManagement.DTOs.BookingRecoveries.Responses
 {
     public class RecoveryOptionDto
     {
         public Guid OptionId { get; set; }
+        public Guid? PaymentId { get; set; }
+        public PaymentStatus? PaymentStatus { get; set; }
         public Guid FieldId { get; set; }
         public string FieldName { get; set; } = string.Empty;
         public Guid SportCenterId { get; set; }
