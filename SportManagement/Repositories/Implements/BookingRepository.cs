@@ -186,6 +186,24 @@ namespace SportManagement.Repositories.Implements
             return rows > 0;
         }
 
+        public async Task<bool> TryMarkRecoveryRequiredAsync(Guid bookingId)
+        {
+            var rows = await _context.Bookings
+                .Where(booking => booking.Id == bookingId && booking.Status == BookingStatus.Confirmed)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(booking => booking.Status, BookingStatus.RecoveryRequired));
+
+            if (rows > 0)
+            {
+                var entry = _context.ChangeTracker.Entries<Bookings>()
+                    .FirstOrDefault(candidate => candidate.Entity.Id == bookingId);
+                if (entry != null)
+                    await entry.ReloadAsync();
+            }
+
+            return rows > 0;
+        }
+
         public async Task<bool> TryMoveToFieldAsync(
             Guid bookingId, Guid expectedFieldId, Guid newFieldId, decimal priceDifference,
             IReadOnlyCollection<BookingStatus> allowedStatuses)
@@ -203,7 +221,12 @@ namespace SportManagement.Repositories.Implements
                     allowed.Contains(booking.Status))
                 .ExecuteUpdateAsync(update => update
                     .SetProperty(booking => booking.FieldId, newFieldId)
-                    .SetProperty(booking => booking.TotalPrice, booking => booking.TotalPrice + priceDifference));
+                    .SetProperty(booking => booking.TotalPrice, booking => booking.TotalPrice + priceDifference)
+                    .SetProperty(
+                        booking => booking.Status,
+                        booking => booking.Status == BookingStatus.RecoveryRequired
+                            ? BookingStatus.Confirmed
+                            : booking.Status));
 
             if (rows > 0)
             {
