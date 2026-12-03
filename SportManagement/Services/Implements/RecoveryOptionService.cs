@@ -77,7 +77,7 @@ namespace SportManagement.Services.Implements
 
             EnsureRecoveryOwner(recovery, userId);
 
-            return MapOffers(recovery);
+            return await MapOffersAsync(recovery);
         }
 
         public async Task<RecoveryOptionResponseDto?> GetOffersByBookingAsync(Guid userId, Guid bookingId)
@@ -95,7 +95,7 @@ namespace SportManagement.Services.Implements
 
             EnsureRecoveryOwner(recovery, userId);
 
-            return MapOffers(recovery);
+            return await MapOffersAsync(recovery);
         }
 
         // Chỉ một request có thể claim option và bắt đầu thanh toán.
@@ -160,7 +160,7 @@ namespace SportManagement.Services.Implements
             if (!cancelled)
                 return Fail(recovery.Id, recovery.BookingId, "This recovery offer is no longer available.");
 
-            await _closure.TrySendNotificationAsync(
+            var notificationSent = await _closure.TrySendNotificationAsync(
                 () => _notificationService.NotifyRecoveryRejectedAsync(recovery.Id),
                 "recovery rejected", recovery.Id);
 
@@ -170,9 +170,11 @@ namespace SportManagement.Services.Implements
                 IsSuccess = true,
                 RecoveryId = recovery.Id,
                 BookingId = recovery.BookingId,
+                RefundCompleted = refundCompleted,
+                NotificationFailed = !notificationSent,
                 Message = refundCompleted
                     ? "The booking was cancelled and its remaining paid amount was refunded or was zero."
-                    : "The booking was cancelled, but its refund is pending and will be retried."
+                    : "The booking was cancelled, but its refund has not completed yet."
             };
         }
 
@@ -420,6 +422,7 @@ namespace SportManagement.Services.Implements
                 if (option.PendingPaymentId != paymentId)
                 {
                     await MarkRecoveryPaymentHandledAsync(paymentId);
+                    await CloseRecoveryIfBookingIsNotRecoverableAsync(recovery.BookingId);
                     return true;
                 }
 
@@ -435,7 +438,15 @@ namespace SportManagement.Services.Implements
                         .Where(item => item.Id == recovery.Id)
                         .Select(item => (BookingRecoveryStatus?)item.Status)
                         .FirstOrDefaultAsync();
-                    if (currentStatus == BookingRecoveryStatus.AwaitingUserConfirmation)
+                    var bookingStatus = await _context.Bookings
+                        .AsNoTracking()
+                        .Where(item => item.Id == recovery.BookingId)
+                        .Select(item => (BookingStatus?)item.Status)
+                        .FirstOrDefaultAsync();
+                    var bookingCanRecover = bookingStatus.HasValue
+                        && RecoverableStatuses.Contains(bookingStatus.Value);
+
+                    if (currentStatus == BookingRecoveryStatus.AwaitingUserConfirmation && bookingCanRecover)
                     {
                         var transitioned = await _recoveryRepository.TryTransitionAsync(
                             recovery.Id,
@@ -449,7 +460,9 @@ namespace SportManagement.Services.Implements
                     await _context.RecoveryOptions
                         .Where(item => item.Id == option.Id && item.PendingPaymentId == paymentId)
                         .ExecuteUpdateAsync(update => update
-                            .SetProperty(item => item.Status, RecoveryOptionStatus.Available)
+                            .SetProperty(
+                                item => item.Status,
+                                bookingCanRecover ? RecoveryOptionStatus.Available : RecoveryOptionStatus.Expired)
                             .SetProperty(item => item.PendingPaymentId, (Guid?)null));
                     await _context.Payments
                         .Where(item => item.Id == paymentId)
@@ -458,6 +471,8 @@ namespace SportManagement.Services.Implements
                 });
                 if (!released)
                     return false;
+
+                await CloseRecoveryIfBookingIsNotRecoverableAsync(recovery.BookingId);
 
                 var latest = await _context.BookingRecoveries
                     .AsNoTracking()
@@ -513,6 +528,7 @@ namespace SportManagement.Services.Implements
                     .Where(item => item.Id == option.Id && item.PendingPaymentId == paymentId)
                     .ExecuteUpdateAsync(update => update.SetProperty(item => item.PendingPaymentId, (Guid?)null));
                 await MarkRecoveryPaymentHandledAsync(paymentId);
+                await CloseRecoveryIfBookingIsNotRecoverableAsync(recovery.BookingId);
                 if (paymentWindowInvalid
                     && recovery.Status == BookingRecoveryStatus.AwaitingUserConfirmation
                     && option.PendingPaymentId == paymentId)
@@ -672,6 +688,18 @@ namespace SportManagement.Services.Implements
             return _context.Payments
                 .Where(item => item.Id == paymentId)
                 .ExecuteUpdateAsync(update => update.SetProperty(item => item.RecoveryHandled, true));
+        }
+
+        private async Task CloseRecoveryIfBookingIsNotRecoverableAsync(Guid bookingId)
+        {
+            var bookingStatus = await _context.Bookings
+                .AsNoTracking()
+                .Where(item => item.Id == bookingId)
+                .Select(item => (BookingStatus?)item.Status)
+                .FirstOrDefaultAsync();
+
+            if (!bookingStatus.HasValue || !RecoverableStatuses.Contains(bookingStatus.Value))
+                await _closure.CloseForBookingAsync(bookingId);
         }
 
         private static RecoveryResultDto BuildPendingPaymentResult(
@@ -1049,7 +1077,7 @@ namespace SportManagement.Services.Implements
                     ? RecoveryAdjustmentType.Refund
                     : RecoveryAdjustmentType.None;
 
-        private RecoveryOptionResponseDto MapOffers(BookingRecoveries recovery)
+        private async Task<RecoveryOptionResponseDto> MapOffersAsync(BookingRecoveries recovery)
         {
             var response = new RecoveryOptionResponseDto
             {
@@ -1061,24 +1089,46 @@ namespace SportManagement.Services.Implements
             };
 
             var expired = recovery.ExpiresAt.HasValue && recovery.ExpiresAt.Value <= DateTime.UtcNow;
+            var awaitingConfirmation =
+                recovery.Status == BookingRecoveryStatus.AwaitingUserConfirmation;
 
             // Chỉ hiển thị options của offer còn hiệu lực.
-            if (!IsOpen(recovery) || expired)
+            if (!IsOpen(recovery) || (expired && !awaitingConfirmation))
                 return response;
 
             var fallbackDate = recovery.Booking?.BookingDate ?? DateOnly.MinValue;
 
-            response.Options = recovery.RecoveryOptions
-                .Where(o => o.Status == RecoveryOptionStatus.Available)
+            var visibleOptions = recovery.RecoveryOptions
+                .Where(o => (!expired && o.Status == RecoveryOptionStatus.Available)
+                    || (awaitingConfirmation && o.Status == RecoveryOptionStatus.Selected))
                 .OrderByDescending(o => o.Score)
                 .ThenBy(o => o.Price)
+                .ToList();
+
+            var selectedPaymentIds = visibleOptions
+                .Where(option => option.Status == RecoveryOptionStatus.Selected && option.PendingPaymentId.HasValue)
+                .Select(option => option.PendingPaymentId!.Value)
+                .ToList();
+            var paymentStatuses = selectedPaymentIds.Count == 0
+                ? new Dictionary<Guid, PaymentStatus>()
+                : await _context.Payments
+                    .AsNoTracking()
+                    .Where(payment => selectedPaymentIds.Contains(payment.Id))
+                    .ToDictionaryAsync(payment => payment.Id, payment => payment.Status);
+
+            response.Options = visibleOptions
                 .Select(o =>
                 {
                     var difference = Round(o.PriceDifference);
+                    var paymentId = o.Status == RecoveryOptionStatus.Selected ? o.PendingPaymentId : null;
 
                     return new RecoveryOptionDto
                     {
                         OptionId = o.Id,
+                        PaymentId = paymentId,
+                        PaymentStatus = paymentId.HasValue && paymentStatuses.TryGetValue(paymentId.Value, out var status)
+                            ? status
+                            : null,
                         FieldId = o.FieldId,
                         FieldName = o.Field?.FieldName ?? string.Empty,
                         SportCenterId = o.Field?.SportCenterId ?? Guid.Empty,

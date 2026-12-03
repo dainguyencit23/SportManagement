@@ -96,9 +96,17 @@ namespace SportManagement.Services.Implements
 
             return await _unitOfWork.ExecuteInTransactionAsync(async () =>
             {
+                if (await _recoveryRepository.HasUnresolvedPaymentsAsync(recovery.Id))
+                    return false;
+
                 if (!await _recoveryRepository.TryTransitionAsync(
                         recovery.Id,
-                        new[] { BookingRecoveryStatus.Pending, BookingRecoveryStatus.OptionsAvailable },
+                        new[]
+                        {
+                            BookingRecoveryStatus.Pending,
+                            BookingRecoveryStatus.OptionsAvailable,
+                            BookingRecoveryStatus.AwaitingUserConfirmation
+                        },
                         BookingRecoveryStatus.Rejected,
                         DateTime.UtcNow))
                 {

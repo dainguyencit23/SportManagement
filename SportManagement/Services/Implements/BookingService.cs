@@ -518,8 +518,8 @@ namespace SportManagement.Services.Implements
             var quote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
             string? reason = null;
 
-            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
-                reason = "Only Pending or Confirmed bookings can be cancelled.";
+            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed or BookingStatus.RecoveryRequired))
+                reason = "Only Pending, Confirmed, or RecoveryRequired bookings can be cancelled.";
             else if (HasFirstSlotStarted(booking))
                 reason = "The booking cannot be cancelled after its first slot has started.";
             else if (quote.NetPaid > 0m && !quote.IsSupported)
@@ -750,8 +750,8 @@ namespace SportManagement.Services.Implements
                 return;
             }
 
-            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
-                throw new InvalidOperationException("Only Pending or Confirmed bookings can be cancelled.");
+            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed or BookingStatus.RecoveryRequired))
+                throw new InvalidOperationException("Only Pending, Confirmed, or RecoveryRequired bookings can be cancelled.");
         }
 
         private void EnsureFirstSlotHasNotStarted(Bookings booking)

@@ -16,6 +16,7 @@ namespace SportManagement.Services.Implements
     public class BookingRecoveryService : IBookingRecoveryService
     {
         private const int MaxReasonLength = 500;
+        private const int MaxRefundReasonLength = 450;
 
         private DateTime LocalNow => DateTime.UtcNow.AddHours(7);
 
@@ -126,7 +127,13 @@ namespace SportManagement.Services.Implements
                     var created = await StartRecoveryAsync(booking, field, reason, ratings);
 
                     if (created.BookingCancelled)
+                    {
                         result.BookingsCancelled++;
+                        if (created.RefundCompleted == true)
+                            result.RefundsCompleted++;
+                        else
+                            result.RefundsNotCompleted++;
+                    }
                     else
                         result.RecoveriesCreated++;
 
@@ -150,7 +157,8 @@ namespace SportManagement.Services.Implements
             result.Message = result.AffectedBookings == 0
                 ? "The field is now in Maintenance. No upcoming confirmed bookings were affected."
                 : $"The field is now in Maintenance. Affected bookings: {result.AffectedBookings}, " +
-                  $"replacement offers sent: {result.RecoveriesCreated}, cancelled and refunded: {result.BookingsCancelled}, " +
+                  $"replacement offers sent: {result.RecoveriesCreated}, bookings cancelled: {result.BookingsCancelled}, " +
+                  $"refunds completed: {result.RefundsCompleted}, refunds not completed: {result.RefundsNotCompleted}, " +
                   $"failed: {result.Failed}, notifications failed: {result.NotificationsFailed}.";
 
             return result;
@@ -166,6 +174,9 @@ namespace SportManagement.Services.Implements
 
             if (string.IsNullOrWhiteSpace(reason))
                 throw new ArgumentException("Cancellation reason is required.", nameof(reason));
+
+            await RoleGuard.RequireActiveAsync(
+                _userRepository, ownerId, "Owner", "Your account is not approved to manage fields.");
 
             var booking = await _bookingRepository.GetByIdAsync(bookingId)
                 ?? throw new KeyNotFoundException($"Booking '{bookingId}' was not found.");
@@ -190,16 +201,25 @@ namespace SportManagement.Services.Implements
                 throw new InvalidOperationException("This booking already has an active recovery.");
             }
 
+            var message = created.BookingCancelled
+                ? created.RefundCompleted == true
+                    ? "No replacement field is available. The booking was cancelled and its refund was completed."
+                    : "No replacement field is available. The booking was cancelled, but its refund has not completed."
+                : created.NotificationFailed
+                    ? "Replacement options were created, but the notification to the player failed and must be resent."
+                    : "Replacement options were created and sent to the player.";
+
+            if (created.BookingCancelled && created.NotificationFailed)
+                message += " The player notification also failed and must be resent.";
+
             return new RecoveryResultDto
             {
                 IsSuccess = true,
                 RecoveryId = created.RecoveryId,
                 BookingId = booking.Id,
-                Message = created.BookingCancelled
-                    ? "No replacement field is available. The booking was cancelled and a refund was requested."
-                    : created.NotificationFailed
-                        ? "Replacement options were created, but the notification to the player failed and must be resent."
-                        : "Replacement options were created and sent to the player."
+                RefundCompleted = created.RefundCompleted,
+                NotificationFailed = created.NotificationFailed,
+                Message = message
             };
         }
 
@@ -357,7 +377,8 @@ namespace SportManagement.Services.Implements
 
         // Tạo recovery và options.
 
-        private sealed record RecoveryCreation(Guid RecoveryId, bool BookingCancelled, bool NotificationFailed);
+        private sealed record RecoveryCreation(
+            Guid RecoveryId, bool BookingCancelled, bool? RefundCompleted, bool NotificationFailed);
 
         private sealed class DuplicateRecoveryException : InvalidOperationException
         {
@@ -414,6 +435,9 @@ namespace SportManagement.Services.Implements
                         if (await _recoveryRepository.HasActiveRecoveryAsync(booking.Id))
                             throw new DuplicateRecoveryException();
 
+                        if (!await _bookingRepository.TryMarkRecoveryRequiredAsync(booking.Id))
+                            throw new InvalidOperationException("The booking changed state and can no longer be recovered.");
+
                         await _recoveryRepository.AddAsync(recovery);
                     }, IsolationLevel.Serializable);
                 }
@@ -426,14 +450,14 @@ namespace SportManagement.Services.Implements
                     () => _notificationService.NotifyRecoveryOptionsAvailableAsync(recovery.Id),
                     "recovery options available", recovery.Id);
 
-                return new RecoveryCreation(recovery.Id, false, !notified);
+                return new RecoveryCreation(recovery.Id, false, null, !notified);
             }
 
             var cancelReason = offerWindowExpired
                 ? $"{RecoveryCancellationPrefix}Recovery offer window already expired"
                 : Truncate(
                     $"{RecoveryCancellationPrefix}{reason.TrimEnd('.')} - no replacement field available",
-                    MaxReasonLength);
+                    MaxRefundReasonLength);
 
             recovery.Status = BookingRecoveryStatus.Cancelled;
             recovery.ResolvedAt = nowUtc;
@@ -466,9 +490,9 @@ namespace SportManagement.Services.Implements
                 () => _notificationService.NotifyBookingCancelledAsync(booking.Id),
                 "booking cancelled", booking.Id);
 
-            await _closure.RefundNetPaidAsync(booking.Id, cancelReason);
+            var refundCompleted = await _closure.RefundNetPaidAsync(booking.Id, cancelReason);
 
-            return new RecoveryCreation(recovery.Id, true, !cancelNotified);
+            return new RecoveryCreation(recovery.Id, true, refundCompleted, !cancelNotified);
         }
 
 
