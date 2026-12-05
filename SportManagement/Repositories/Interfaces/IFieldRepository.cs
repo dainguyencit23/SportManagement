@@ -2,6 +2,14 @@ using SportManagement.Models;
 
 namespace SportManagement.Repositories.Interfaces
 {
+    /// <summary>Search rings of Smart Booking Recovery, searched in this order (Figure 5).</summary>
+    public enum RecoverySearchArea
+    {
+        SameCenter = 0,
+        SameWard = 1,
+        SameProvince = 2
+    }
+
     public interface IFieldRepository
     {
         Task<Fields?> GetByIdAsync(Guid id);
@@ -16,6 +24,11 @@ namespace SportManagement.Repositories.Interfaces
         Task UpdateAsync(Fields field);
         Task DeleteAsync(Guid id);
 
-        Task<List<Fields>> GetRecoveryCandidatesAsync(string fieldType, DateOnly bookingDate, List<Guid> slotIds, Guid excludeFieldId, DateTime utcNow);
+        /// <summary>
+        /// Free Active fields of the same type in one search area around the original center:
+        /// the center itself, other centers of its ward, or other centers of its province outside that ward.
+        /// </summary>
+        Task<List<Fields>> GetRecoveryCandidatesAsync(string fieldType, DateOnly bookingDate, List<Guid> slotIds, Guid excludeFieldId, DateTime utcNow,
+            RecoverySearchArea area, Guid originSportCenterId, string? originWardCode, string? originProvinceCode);
     }
 }

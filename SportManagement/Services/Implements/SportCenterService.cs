@@ -1,4 +1,5 @@
-﻿using SportManagement.DTOs.Fields;
+﻿using SportManagement.DTOs.AdminUnits;
+using SportManagement.DTOs.Fields;
 using SportManagement.DTOs.Page;
 using SportManagement.DTOs.Refunds.Requests;
 using SportManagement.DTOs.SportCenters;
@@ -14,15 +15,17 @@ namespace SportManagement.Services.Implements
         private readonly IUserRepository _userRepository;
         private readonly INotificationService _notificationService;
         private readonly IRefundService _refundService;
+        private readonly IAdminUnitService _adminUnitService;
         private readonly ILogger<SportCenterService> _logger;
         private const string SuspensionCancellationReason = "Sport center suspended";
 
-        public SportCenterService(ISportCenterRepository sportCenterRepository, IUserRepository userRepository, INotificationService notificationService, IRefundService refundService, ILogger<SportCenterService> logger)
+        public SportCenterService(ISportCenterRepository sportCenterRepository, IUserRepository userRepository, INotificationService notificationService, IRefundService refundService, IAdminUnitService adminUnitService, ILogger<SportCenterService> logger)
         {
             _sportCenterRepository = sportCenterRepository;
             _userRepository = userRepository;
             _notificationService = notificationService;
             _refundService = refundService;
+            _adminUnitService = adminUnitService;
             _logger = logger;
         }
 
@@ -35,14 +38,16 @@ namespace SportManagement.Services.Implements
         public async Task<PagedResultDto<SportCenterResponseDto>> SearchActiveAsync(string? keyword, PaginationParams parameters)
         {
             var (items, total) = await _sportCenterRepository.SearchActiveAsync(keyword, parameters.PageNumber, parameters.PageSize);
+            var wards = await _adminUnitService.GetWardLookupAsync();
 
-            return new PagedResultDto<SportCenterResponseDto>(items.Select(i => ToDto(i)).ToList(), total, parameters.PageNumber, parameters.PageSize);
+            return new PagedResultDto<SportCenterResponseDto>(items.Select(i => ToDto(i, wards)).ToList(), total, parameters.PageNumber, parameters.PageSize);
         }
 
         public async Task<IEnumerable<SportCenterResponseDto>> GetByOwnerAsync(Guid ownerId)
         {
             await EnsureOwnerIsActiveAsync(ownerId);
-            return (await _sportCenterRepository.GetByOwnerAsync(ownerId)).Select(i => ToDto(i)).ToList();
+            var wards = await _adminUnitService.GetWardLookupAsync();
+            return (await _sportCenterRepository.GetByOwnerAsync(ownerId)).Select(i => ToDto(i, wards)).ToList();
         }
 
         public async Task<SportCenterResponseDto?> GetOwnerDetailAsync(Guid centerId, Guid ownerId)
@@ -58,6 +63,7 @@ namespace SportManagement.Services.Implements
             await EnsureOwnerIsActiveAsync(ownerId);
 
             var (name, address) = ValidateText(request.CenterName, request.Address);
+            var ward = await RequireWardAsync(request.WardCode);
 
             var entity = new SportCenters
             {
@@ -65,13 +71,14 @@ namespace SportManagement.Services.Implements
                 OwnerId = ownerId,
                 CenterName = name,
                 Address = address,
+                WardCode = ward.WardCode,
                 Description = request.Description?.Trim(),
                 Status = SportCenterStatus.Active,
                 CreatedAt = DateTime.UtcNow
             };
 
             await _sportCenterRepository.AddAsync(entity);
-            return ToDto(entity, null, 0, _ => true);
+            return ToDto(entity, ward, null, 0, _ => true);
         }
 
         public async Task<SportCenterResponseDto> UpdateAsync(Guid centerId, Guid ownerId, UpdateSportCenterDto request)
@@ -81,9 +88,11 @@ namespace SportManagement.Services.Implements
 
             var center = await GetOwnedCenterAsync(centerId, ownerId);
             var (name, address) = ValidateText(request.CenterName, request.Address);
+            var ward = await RequireWardAsync(request.WardCode);
 
             center.CenterName = name;
             center.Address = address;
+            center.WardCode = ward.WardCode;
             center.Description = request.Description?.Trim();
 
             await _sportCenterRepository.UpdateAsync(center);
@@ -137,11 +146,12 @@ namespace SportManagement.Services.Implements
             var result = new List<SportCenterResponseDto>();
             var list = items.ToList();
             var ratings = await _sportCenterRepository.GetRatingsAsync(list.Select(c => c.Id));
+            var wards = await _adminUnitService.GetWardLookupAsync();
 
             foreach (var center in list)
             {
                 ratings.TryGetValue(center.Id, out var r);          // trung tâm chưa có review: (null, 0)
-                var dto = ToDto(center, r.Average, r.Count, _ => false);
+                var dto = ToDto(center, Lookup(wards, center.WardCode), r.Average, r.Count, _ => false);
                 dto.Images.Clear();
                 result.Add(dto);
             }
@@ -227,7 +237,31 @@ namespace SportManagement.Services.Implements
         private async Task<SportCenterResponseDto> ToDetailDtoAsync(SportCenters center, Func<Fields, bool> fieldFilter)
         {
             var (avg, count) = await _sportCenterRepository.GetRatingAsync(center.Id);
-            return ToDto(center, avg, count, fieldFilter);
+            return ToDto(center, await _adminUnitService.FindWardAsync(center.WardCode), avg, count, fieldFilter);
+        }
+
+        // RULE: The client sends only the ward code; the province is derived from it so the two can never disagree.
+        private async Task<WardLocation> RequireWardAsync(string? wardCode)
+        {
+            if (string.IsNullOrWhiteSpace(wardCode))
+                throw new ArgumentException("Ward is required. Choose the province, then the ward of the sport center.");
+            return await _adminUnitService.FindWardAsync(wardCode)
+                ?? throw new ArgumentException("Ward not found. Choose a ward from the list of the selected province.");
+        }
+
+        private static WardLocation? Lookup(IReadOnlyDictionary<string, WardLocation> wards, string? wardCode) =>
+            wardCode != null && wards.TryGetValue(wardCode, out var ward) ? ward : null;
+
+        private static string FullAddress(string address, WardLocation? ward) =>
+            ward == null ? address : string.Join(", ", new[] { address, ward.WardName, ward.ProvinceName }.Where(s => !string.IsNullOrWhiteSpace(s)));
+
+        private static void ApplyLocation(SportCenterResponseDto dto, WardLocation? ward)
+        {
+            dto.WardCode = ward?.WardCode;
+            dto.WardName = ward?.WardName;
+            dto.ProvinceCode = ward?.ProvinceCode;
+            dto.ProvinceName = ward?.ProvinceName;
+            dto.FullAddress = FullAddress(dto.Address, ward);
         }
 
         private static (string Name, string Address) ValidateText(string? name, string? address)
@@ -253,9 +287,9 @@ namespace SportManagement.Services.Implements
             catch (Exception ex) { _logger.LogWarning(ex, "Notification failed and was skipped."); }
         }
 
-        private static SportCenterResponseDto ToDto(SportCenterListItem item)
+        private static SportCenterResponseDto ToDto(SportCenterListItem item, IReadOnlyDictionary<string, WardLocation> wards)
         {
-            return new SportCenterResponseDto
+            var dto = new SportCenterResponseDto
             {
                 Id = item.Center.Id,
                 OwnerId = item.Center.OwnerId,
@@ -268,11 +302,13 @@ namespace SportManagement.Services.Implements
                 AverageRating = item.AverageRating,
                 ReviewCount = item.ReviewCount
             };
+            ApplyLocation(dto, Lookup(wards, item.Center.WardCode));
+            return dto;
         }
 
-        private static SportCenterResponseDto ToDto(SportCenters c, double? averageRating, int reviewCount, Func<Fields, bool> fieldFilter)
+        private static SportCenterResponseDto ToDto(SportCenters c, WardLocation? ward, double? averageRating, int reviewCount, Func<Fields, bool> fieldFilter)
         {
-            return new SportCenterResponseDto
+            var dto = new SportCenterResponseDto
             {
                 Id = c.Id,
                 OwnerId = c.OwnerId,
@@ -293,6 +329,8 @@ namespace SportManagement.Services.Implements
                     .Select(f => ToDto(f))
                     .ToList()
             };
+            ApplyLocation(dto, ward);
+            return dto;
         }
 
         private static FieldResponseDto ToDto(Fields f)

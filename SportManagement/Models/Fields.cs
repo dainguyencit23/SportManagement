@@ -29,5 +29,7 @@ namespace SportManagement.Models
         public virtual ICollection<Bookings> Bookings { get; set; } = new List<Bookings>();
         public virtual ICollection<RecoveryOptions> RecoveryOptions { get; set; } = new List<RecoveryOptions>();
         public virtual ICollection<HoldSlot> HoldSlots { get; set; } = new List<HoldSlot>();
+        // ADDED: Add-on services of the field's center that this field offers.
+        public virtual ICollection<FieldServices> FieldServices { get; set; } = new List<FieldServices>();
     }
 }

@@ -80,7 +80,7 @@ export default function OwnerCentersPage() {
                     <h2 className="font-title text-title-md text-light-on-surface">{center.centerName}</h2>
                     <StatusPill status={center.status} />
                   </div>
-                  <p className="font-body text-body-sm text-light-on-surface-variant">{center.address}</p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">{center.fullAddress || center.address}</p>
                 </div>
                 <div className="pt-gutter-sm border-t border-light-surface-container-low flex items-center justify-between">
                   <span className="font-label text-label-md text-light-on-surface tabular-nums">

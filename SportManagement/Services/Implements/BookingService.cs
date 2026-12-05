@@ -25,6 +25,7 @@ namespace SportManagement.Services.Implements
         private readonly IAvailabilityService _availabilityService;
         private readonly IPricingService _pricingService;
         private readonly IHoldSlotService _holdSlotService;
+        private readonly IServiceCatalogService _serviceCatalogService;
         private readonly IBookingExtraService _bookingExtraService;
         private readonly INotificationService _notificationService;
         private readonly IRefundService _refundService;
@@ -39,6 +40,7 @@ namespace SportManagement.Services.Implements
             IAvailabilityService availabilityService,
             IPricingService pricingService,
             IHoldSlotService holdSlotService,
+            IServiceCatalogService serviceCatalogService,
             IBookingExtraService bookingExtraService,
             INotificationService notificationService,
             IRefundService refundService,
@@ -50,6 +52,7 @@ namespace SportManagement.Services.Implements
             _availabilityService = availabilityService;
             _pricingService = pricingService;
             _holdSlotService = holdSlotService;
+            _serviceCatalogService = serviceCatalogService;
             _bookingExtraService = bookingExtraService;
             _notificationService = notificationService;
             _refundService = refundService;
@@ -91,6 +94,9 @@ namespace SportManagement.Services.Implements
                     bookingDateTime,
                     slotIds,
                     excludeHoldUserId: userId);
+
+                // RULE: Players may only add services that the booked field offers (FieldServices).
+                await _serviceCatalogService.EnsureOfferedOnFieldAsync(request.FieldId, serviceQuantities.Select(s => s.ServiceId));
 
                 var fieldPrice = await _pricingService.CalculateFieldPriceAsync(request.FieldId, slotIds);
                 var booking = new Bookings
@@ -215,6 +221,10 @@ namespace SportManagement.Services.Implements
                         slotsToCheck,
                         excludeHoldUserId: userId);
                 }
+
+                // RULE: Moving to another field keeps the booked services, so the new field must offer all of them.
+                if (newFieldId != booking.FieldId)
+                    await _serviceCatalogService.EnsureOfferedOnFieldAsync(newFieldId, booking.BookingServices.Select(extra => extra.ServiceId));
 
                 booking.FieldId = newFieldId;
                 booking.BookingDate = newDate;

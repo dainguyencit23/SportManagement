@@ -40,6 +40,12 @@ export default function HoldServicesPage() {
           return;
         }
         setHold(found);
+        servicesApi
+          .forField(found.fieldId, controller.signal)
+          .then(setServices)
+          .catch((e: Error) => {
+            if (e.name !== 'AbortError') setServices([]);
+          });
         const [context, slotMap] = await Promise.all([loadFieldContext(found.fieldId), loadSlotMap()]);
         setField(context.field);
         setCenterName(context.centerName);
@@ -48,12 +54,6 @@ export default function HoldServicesPage() {
         if ((e as Error).name !== 'AbortError') setError((e as Error).message);
       }
     })();
-    servicesApi
-      .active(controller.signal)
-      .then((page) => setServices(page.items))
-      .catch((e: Error) => {
-        if (e.name !== 'AbortError') setServices([]);
-      });
     return () => controller.abort();
   }, [holdId, isSignedIn]);
 
@@ -61,10 +61,7 @@ export default function HoldServicesPage() {
   const expired = missing || (hold !== null && secondsLeft <= 0);
 
   const fieldPrice = (field?.pricePerSlot ?? 0) * (hold?.timeSlotIds.length ?? 0);
-  const servicesTotal = useMemo(
-    () => (services ?? []).reduce((sum, s) => sum + s.price * (quantities[s.id] ?? 0), 0),
-    [services, quantities],
-  );
+  const servicesTotal = useMemo(() => (services ?? []).reduce((sum, s) => sum + s.price * (quantities[s.id] ?? 0), 0), [services, quantities]);
 
   if (!isSignedIn) return <Navigate to={`/sign-in?redirect=${encodeURIComponent(`/booking/hold/${holdId}`)}`} replace />;
 
@@ -178,7 +175,7 @@ export default function HoldServicesPage() {
               </div>
               {!services && <Skeleton className="h-32" />}
               {services && services.length === 0 && (
-                <p className="font-body text-body-md text-light-on-surface-variant">No add-on services are available right now.</p>
+                <p className="font-body text-body-md text-light-on-surface-variant">This field offers no add-on services.</p>
               )}
               {services && services.length > 0 && (
                 <div className="divide-y divide-light-surface-container-low">

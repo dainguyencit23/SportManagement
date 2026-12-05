@@ -145,11 +145,26 @@ namespace SportManagement.Repositories.Implements
         }
 
         public async Task<List<Fields>> GetRecoveryCandidatesAsync(
-    string fieldType, DateOnly bookingDate, List<Guid> slotIds, Guid excludeFieldId, DateTime utcNow)
+    string fieldType, DateOnly bookingDate, List<Guid> slotIds, Guid excludeFieldId, DateTime utcNow,
+    RecoverySearchArea area, Guid originSportCenterId, string? originWardCode, string? originProvinceCode)
         {
-            return await _context.Fields
-                .AsNoTracking()
-                .Include(f => f.SportCenter)
+            var query = _context.Fields.AsNoTracking().Include(f => f.SportCenter).AsQueryable();
+
+            // RULE: Each area excludes the inner ones, so a field is found in exactly one area (Figure 5).
+            query = area switch
+            {
+                RecoverySearchArea.SameCenter => query.Where(f => f.SportCenterId == originSportCenterId),
+                RecoverySearchArea.SameWard when originWardCode != null => query.Where(f =>
+                    f.SportCenterId != originSportCenterId && f.SportCenter!.WardCode == originWardCode),
+                RecoverySearchArea.SameProvince when originProvinceCode != null => query.Where(f =>
+                    f.SportCenterId != originSportCenterId
+                    && f.SportCenter!.WardCode != originWardCode
+                    && f.SportCenter.Ward != null
+                    && f.SportCenter.Ward.ProvinceCode == originProvinceCode),
+                _ => query.Where(_ => false)
+            };
+
+            return await query
                 .Where(f => f.Id != excludeFieldId
                          && f.Status == FieldStatus.Active
                          && f.SportCenter!.Status == SportCenterStatus.Active

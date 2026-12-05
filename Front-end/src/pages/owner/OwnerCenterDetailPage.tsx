@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ownerCentersApi, ownerFieldsApi } from '../../api/endpoints';
 import type { FieldResponse, SportCenterResponse } from '../../api/types';
 import CenterImage from '../../components/CenterImage';
+import CenterServicesCard from '../../components/CenterServicesCard';
 import { FormAlert } from '../../components/Form';
 import Icon from '../../components/Icon';
 import { OwnerHeader, OwnerMain } from '../../components/OwnerLayout';
@@ -93,7 +94,7 @@ export default function OwnerCenterDetailPage() {
     <OwnerMain>
       <OwnerHeader
         title={center?.centerName ?? 'Sport center'}
-        subtitle={center?.address}
+        subtitle={center?.fullAddress || center?.address}
         backTo="/owner/centers"
         actions={
           center && (
@@ -256,6 +257,10 @@ export default function OwnerCenterDetailPage() {
               </div>
             )}
           </Card>
+
+          <div id="services" className="scroll-mt-gutter-lg">
+            <CenterServicesCard centerId={center.id} centerName={center.centerName} fields={fields ?? []} />
+          </div>
         </>
       )}
     </OwnerMain>

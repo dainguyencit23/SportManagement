@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
+using SportManagement.DTOs.AdminUnits;
 using SportManagement.DTOs.BookingRecoveries.Requests;
 using SportManagement.DTOs.BookingRecoveries.Responses;
 using SportManagement.Models;
@@ -15,7 +16,10 @@ namespace SportManagement.Services.Implements
     //   PaymentService only supports redirect payments and RefundService allows one Succeeded payment per booking.
     public class RecoveryOptionService : IRecoveryOptionService
     {
+        // RULE: Location score (max 40): same center (or the player's preferred center) 40, same ward 25, same province 10.
         private const decimal SameCenterWeight = 40m;
+        private const decimal SameWardScore = 25m;
+        private const decimal SameProvinceScore = 10m;
         private const decimal PriceWeight = 30m;
         private const decimal QualityWeight = 30m;
         private const decimal MaxRating = 5m;
@@ -28,6 +32,7 @@ namespace SportManagement.Services.Implements
         private readonly IFieldRepository _fieldRepository;
         private readonly IPricingService _pricingService;
         private readonly IAvailabilityService _availabilityService;
+        private readonly IAdminUnitService _adminUnitService;
         private readonly ILogger<RecoveryOptionService> _logger;
 
         public RecoveryOptionService(
@@ -35,12 +40,14 @@ namespace SportManagement.Services.Implements
             IFieldRepository fieldRepository,
             IPricingService pricingService,
             IAvailabilityService availabilityService,
+            IAdminUnitService adminUnitService,
             ILogger<RecoveryOptionService> logger)
         {
             _context = context;
             _fieldRepository = fieldRepository;
             _pricingService = pricingService;
             _availabilityService = availabilityService;
+            _adminUnitService = adminUnitService;
             _logger = logger;
         }
 
@@ -61,55 +68,77 @@ namespace SportManagement.Services.Implements
                 ?? throw new InvalidOperationException("The booking's field could not be loaded.");
 
             var originalPrice = await _pricingService.CalculateFieldPriceAsync(booking.FieldId, slotIds);
-            var candidates = await _fieldRepository.GetRecoveryCandidatesAsync(
-                originalField.FieldType,
-                bookingDate,
-                slotIds,
-                booking.FieldId,
-                DateTime.UtcNow);
+            var wards = await _adminUnitService.GetWardLookupAsync();
+            var origin = await LoadCenterLocationAsync(originalField.SportCenterId, wards);
+            // RULE: Add-on services belong to one sport center, so a booking with services is only moved within its center.
+            // Without services it may move to another center of the same province; a center without a ward stays in its center.
+            var hasServices = await _context.BookingServices.AsNoTracking().AnyAsync(item => item.BookingId == booking.Id);
+            var areas = hasServices || origin.WardCode == null
+                ? new[] { RecoverySearchArea.SameCenter }
+                : new[] { RecoverySearchArea.SameCenter, RecoverySearchArea.SameWard, RecoverySearchArea.SameProvince };
 
-            var ratings = await LoadAverageRatingsAsync(candidates.Select(field => field.SportCenterId));
+            // RULE: Search ring by ring: same center, then same ward, then same province. Inside a ring the fields are ranked
+            // by score; the next ring is searched only while fewer than maxResults options were found (Figure 5).
             var maxResults = NormalizeMaxResults(criteria?.MaxResults);
-            var scored = new List<(Fields Field, decimal Price, decimal Score)>();
-
-            foreach (var candidate in candidates)
+            var selected = new List<(Fields Field, decimal Price, decimal Score)>();
+            foreach (var area in areas)
             {
-                if (criteria?.PreferredSportCenterId is Guid preferredCenterId && candidate.SportCenterId != preferredCenterId)
-                    continue;
+                if (selected.Count >= maxResults)
+                    break;
 
-                decimal price;
-                try
-                {
-                    price = await _pricingService.CalculateFieldPriceAsync(candidate.Id, slotIds);
-                }
-                catch (InvalidOperationException exception)
-                {
-                    _logger.LogWarning(exception, "Recovery candidate field {FieldId} was skipped because its price is invalid.", candidate.Id);
-                    continue;
-                }
-
-                if (price > originalPrice)
-                    continue;
-                if (criteria?.MaxPrice is decimal maxPrice && price > maxPrice)
-                    continue;
-
-                ratings.TryGetValue(candidate.SportCenterId, out var averageRating);
-                var score = CalculateScore(
+                var candidates = await _fieldRepository.GetRecoveryCandidatesAsync(
+                    originalField.FieldType,
+                    bookingDate,
+                    slotIds,
+                    booking.FieldId,
+                    DateTime.UtcNow,
+                    area,
                     originalField.SportCenterId,
-                    criteria?.PreferredSportCenterId,
-                    candidate.SportCenterId,
-                    originalPrice,
-                    price,
-                    averageRating);
-                scored.Add((candidate, price, score));
-            }
+                    origin.WardCode,
+                    origin.ProvinceCode);
+                if (candidates.Count == 0)
+                    continue;
 
-            var selected = scored
-                .OrderByDescending(item => item.Score)
-                .ThenBy(item => item.Price)
-                .ThenBy(item => item.Field.FieldName)
-                .Take(maxResults)
-                .ToList();
+                var ratings = await LoadAverageRatingsAsync(candidates.Select(field => field.SportCenterId));
+                var scored = new List<(Fields Field, decimal Price, decimal Score)>();
+                foreach (var candidate in candidates)
+                {
+                    if (criteria?.PreferredSportCenterId is Guid preferredCenterId && candidate.SportCenterId != preferredCenterId)
+                        continue;
+
+                    decimal price;
+                    try
+                    {
+                        price = await _pricingService.CalculateFieldPriceAsync(candidate.Id, slotIds);
+                    }
+                    catch (InvalidOperationException exception)
+                    {
+                        _logger.LogWarning(exception, "Recovery candidate field {FieldId} was skipped because its price is invalid.", candidate.Id);
+                        continue;
+                    }
+
+                    if (price > originalPrice)
+                        continue;
+                    if (criteria?.MaxPrice is decimal maxPrice && price > maxPrice)
+                        continue;
+
+                    ratings.TryGetValue(candidate.SportCenterId, out var averageRating);
+                    var score = CalculateScore(
+                        origin,
+                        criteria?.PreferredSportCenterId,
+                        ToLocation(candidate.SportCenterId, candidate.SportCenter?.WardCode, wards),
+                        originalPrice,
+                        price,
+                        averageRating);
+                    scored.Add((candidate, price, score));
+                }
+
+                selected.AddRange(scored
+                    .OrderByDescending(item => item.Score)
+                    .ThenBy(item => item.Price)
+                    .ThenBy(item => item.Field.FieldName)
+                    .Take(maxResults - selected.Count));
+            }
 
             // RULE: Regenerating replaces earlier offers; old Available options can no longer be selected.
             var previousOptions = await _context.RecoveryOptions
@@ -138,7 +167,7 @@ namespace SportManagement.Services.Implements
             await _context.SaveChangesAsync();
 
             return options
-                .Select((option, index) => ToDto(option, selected[index].Field))
+                .Select((option, index) => ToDto(option, selected[index].Field, wards))
                 .ToList();
         }
 
@@ -156,10 +185,21 @@ namespace SportManagement.Services.Implements
             if (criteria?.PreferredSportCenterId is Guid preferredCenterId)
                 query = query.Where(option => option.Field!.SportCenterId == preferredCenterId);
 
-            var options = await query
-                .OrderByDescending(option => option.Score)
+            var wards = await _adminUnitService.GetWardLookupAsync();
+            // RULE: Offers are listed ring by ring (same center, same ward, same province), then by score, as they were generated.
+            var originCenterId = await _context.BookingRecoveries
+                .AsNoTracking()
+                .Where(item => item.Id == recoveryId)
+                .Select(item => (Guid?)item.Booking!.Field!.SportCenterId)
+                .FirstOrDefaultAsync();
+            var origin = originCenterId is Guid centerId ? await LoadCenterLocationAsync(centerId, wards) : null;
+            var options = (await query.ToListAsync())
+                .OrderBy(option => origin == null || option.Field?.SportCenter == null
+                    ? 0
+                    : (int)AreaOf(origin, ToLocation(option.Field.SportCenterId, option.Field.SportCenter.WardCode, wards)))
+                .ThenByDescending(option => option.Score)
                 .ThenBy(option => option.Price)
-                .ToListAsync();
+                .ToList();
 
             var maxResults = NormalizeMaxResults(criteria?.MaxResults);
             var result = new List<RecoveryOptionDto>();
@@ -170,7 +210,7 @@ namespace SportManagement.Services.Implements
                 // RULE: Options whose slots were taken after generation are hidden instead of being offered.
                 if (!await AreOptionSlotsAvailableAsync(option))
                     continue;
-                result.Add(ToDto(option, option.Field));
+                result.Add(ToDto(option, option.Field, wards));
             }
 
             return result;
@@ -184,7 +224,7 @@ namespace SportManagement.Services.Implements
 
             var option = await OptionQuery()
                 .FirstOrDefaultAsync(item => item.Id == optionId && item.RecoveryId == recoveryId);
-            return option == null ? null : ToDto(option, option.Field);
+            return option == null ? null : ToDto(option, option.Field, await _adminUnitService.GetWardLookupAsync());
         }
 
         /// <inheritdoc />
@@ -230,6 +270,7 @@ namespace SportManagement.Services.Implements
             var option = await _context.RecoveryOptions
                 .AsNoTracking()
                 .Include(item => item.Field)
+                    .ThenInclude(field => field!.SportCenter)
                 .Include(item => item.Recovery)
                 .FirstOrDefaultAsync(item => item.Id == optionId)
                 ?? throw new KeyNotFoundException("Recovery option not found.");
@@ -249,10 +290,11 @@ namespace SportManagement.Services.Implements
             var ratings = await LoadAverageRatingsAsync(new[] { replacementField.SportCenterId });
             ratings.TryGetValue(replacementField.SportCenterId, out var averageRating);
 
+            var wards = await _adminUnitService.GetWardLookupAsync();
             return CalculateScore(
-                originalField.SportCenterId,
+                await LoadCenterLocationAsync(originalField.SportCenterId, wards),
                 criteria?.PreferredSportCenterId,
-                replacementField.SportCenterId,
+                ToLocation(replacementField.SportCenterId, replacementField.SportCenter?.WardCode, wards),
                 originalPrice,
                 replacementPrice,
                 averageRating);
@@ -325,6 +367,44 @@ namespace SportManagement.Services.Implements
             return averages.ToDictionary(item => item.SportCenterId, item => (decimal)item.Average);
         }
 
+        private async Task<CenterLocation> LoadCenterLocationAsync(Guid sportCenterId, IReadOnlyDictionary<string, WardLocation> wards)
+        {
+            var wardCode = await _context.SportCenters
+                .AsNoTracking()
+                .Where(center => center.Id == sportCenterId)
+                .Select(center => center.WardCode)
+                .FirstOrDefaultAsync();
+            return ToLocation(sportCenterId, wardCode, wards);
+        }
+
+        private static CenterLocation ToLocation(Guid sportCenterId, string? wardCode, IReadOnlyDictionary<string, WardLocation> wards) =>
+            wardCode != null && wards.TryGetValue(wardCode, out var ward)
+                ? new CenterLocation(sportCenterId, ward.WardCode, ward.ProvinceCode)
+                : new CenterLocation(sportCenterId, null, null);
+
+        private sealed record CenterLocation(Guid SportCenterId, string? WardCode, string? ProvinceCode);
+
+        private static RecoverySearchArea AreaOf(CenterLocation origin, CenterLocation candidate)
+        {
+            if (candidate.SportCenterId == origin.SportCenterId)
+                return RecoverySearchArea.SameCenter;
+            return origin.WardCode != null && candidate.WardCode == origin.WardCode
+                ? RecoverySearchArea.SameWard
+                : RecoverySearchArea.SameProvince;
+        }
+
+        private static decimal LocationScore(CenterLocation origin, Guid? preferredSportCenterId, CenterLocation candidate)
+        {
+            // ASSUMPTION: A sport center the player prefers counts the same as staying at the original sport center.
+            if (candidate.SportCenterId == origin.SportCenterId || candidate.SportCenterId == preferredSportCenterId)
+                return SameCenterWeight;
+            if (origin.WardCode != null && candidate.WardCode == origin.WardCode)
+                return SameWardScore;
+            if (origin.ProvinceCode != null && candidate.ProvinceCode == origin.ProvinceCode)
+                return SameProvinceScore;
+            return 0m;
+        }
+
         private IQueryable<RecoveryOptions> OptionQuery()
         {
             return _context.RecoveryOptions
@@ -335,18 +415,14 @@ namespace SportManagement.Services.Implements
         }
 
         private static decimal CalculateScore(
-            Guid originalSportCenterId,
+            CenterLocation origin,
             Guid? preferredSportCenterId,
-            Guid candidateSportCenterId,
+            CenterLocation candidate,
             decimal originalPrice,
             decimal candidatePrice,
             decimal averageRating)
         {
-            // ASSUMPTION: A sport center the player prefers counts the same as staying at the original sport center.
-            var sameCenterScore = candidateSportCenterId == originalSportCenterId
-                || candidateSportCenterId == preferredSportCenterId
-                ? SameCenterWeight
-                : 0m;
+            var locationScore = LocationScore(origin, preferredSportCenterId, candidate);
 
             // ASSUMPTION: The closer the price is to the original, the more similar the field; equal price scores the full 30.
             var priceScore = originalPrice <= 0m
@@ -356,11 +432,15 @@ namespace SportManagement.Services.Implements
             var rating = averageRating > 0m ? Math.Clamp(averageRating, 0m, MaxRating) : NeutralRating;
             var qualityScore = QualityWeight * rating / MaxRating;
 
-            return Math.Round(sameCenterScore + priceScore + qualityScore, 2, MidpointRounding.AwayFromZero);
+            return Math.Round(locationScore + priceScore + qualityScore, 2, MidpointRounding.AwayFromZero);
         }
 
-        private static RecoveryOptionDto ToDto(RecoveryOptions option, Fields? field)
+        private static RecoveryOptionDto ToDto(RecoveryOptions option, Fields? field, IReadOnlyDictionary<string, WardLocation> wards)
         {
+            var center = field?.SportCenter;
+            WardLocation? ward = null;
+            if (center?.WardCode != null)
+                wards.TryGetValue(center.WardCode, out ward);
             return new RecoveryOptionDto
             {
                 OptionId = option.Id,
@@ -368,6 +448,9 @@ namespace SportManagement.Services.Implements
                 FieldName = field?.FieldName ?? string.Empty,
                 SportCenterId = field?.SportCenterId ?? Guid.Empty,
                 SportCenterName = field?.SportCenter?.CenterName ?? string.Empty,
+                SportCenterAddress = center == null
+                    ? string.Empty
+                    : string.Join(", ", new[] { center.Address, ward?.WardName, ward?.ProvinceName }.Where(part => !string.IsNullOrWhiteSpace(part))),
                 BookingDate = option.BookingDate ?? default,
                 TimeSlotIds = option.RecoveryOptionSlots.Select(slot => slot.SlotId).ToList(),
                 Price = option.Price,

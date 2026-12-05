@@ -85,7 +85,7 @@ export default function SportCenterDetailPage() {
                 </div>
                 <p className="font-body text-body-md text-light-on-surface-variant flex items-center gap-1.5">
                   <Icon name="location_on" className="text-title-md text-light-outline shrink-0" />
-                  <span>{center.address}</span>
+                  <span>{center.fullAddress || center.address}</span>
                 </p>
               </div>
               {center.description && <p className="font-body text-body-md text-light-on-surface-variant text-pretty">{center.description}</p>}

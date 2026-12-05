@@ -123,7 +123,7 @@ export default function AdminCentersPage() {
                       <td className="py-3">
                         <button type="button" onClick={() => select(center.id)} className="text-left">
                           <div className="font-label text-label-lg text-light-on-surface hover:text-light-primary">{center.centerName}</div>
-                          <div className="font-body text-body-sm text-light-on-surface-variant">{center.address}</div>
+                          <div className="font-body text-body-sm text-light-on-surface-variant">{center.fullAddress || center.address}</div>
                         </button>
                       </td>
                       <td className="py-3">{center.ownerId ? (owners[center.ownerId] ?? '…') : '—'}</td>
@@ -172,7 +172,7 @@ export default function AdminCentersPage() {
               <div className="flex items-start justify-between gap-gutter-sm">
                 <div className="min-w-0">
                   <h2 className="font-headline text-headline-md uppercase tracking-wide text-light-on-surface">{detail.centerName}</h2>
-                  <p className="font-body text-body-sm text-light-on-surface-variant">{detail.address}</p>
+                  <p className="font-body text-body-sm text-light-on-surface-variant">{detail.fullAddress || detail.address}</p>
                 </div>
                 <StatusPill status={detail.status} />
               </div>

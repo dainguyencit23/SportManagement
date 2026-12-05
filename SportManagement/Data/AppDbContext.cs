@@ -23,6 +23,7 @@ public partial class AppDbContext : DbContext
     public virtual DbSet<RecoveryOptionSlots> RecoveryOptionSlots { get; set; }
     public virtual DbSet<FavoriteSportCenters> FavoriteSportCenters { get; set; }
     public virtual DbSet<Fields> Fields { get; set; }
+    public virtual DbSet<FieldServices> FieldServices { get; set; }
     public virtual DbSet<Notifications> Notifications { get; set; }
     public virtual DbSet<Payments> Payments { get; set; }
     public virtual DbSet<HoldSlot> HoldSlots { get; set; }
@@ -33,6 +34,8 @@ public partial class AppDbContext : DbContext
     public virtual DbSet<Roles> Roles { get; set; }
     public virtual DbSet<ServiceEntity> Services { get; set; }
     public virtual DbSet<SportCenters> SportCenters { get; set; }
+    public virtual DbSet<Province> Provinces { get; set; }
+    public virtual DbSet<Ward> Wards { get; set; }
     public virtual DbSet<SportCenterImages> SportCenterImages { get; set; }
     public virtual DbSet<TimeSlots> TimeSlots { get; set; }
     public virtual DbSet<Users> Users { get; set; }
@@ -582,7 +585,36 @@ public partial class AppDbContext : DbContext
                 .HasColumnType("datetime")
                 .HasDefaultValueSql("getutcdate()");
 
-            entity.HasIndex(e => e.ServiceName).IsUnique();
+            // ADDED: Service names are unique per sport center (Database/2026-12-05_center_services.sql).
+            entity.HasIndex(e => new { e.SportCenterId, e.ServiceName }, "IX_Services_SportCenterId_ServiceName")
+                .IsUnique()
+                .HasFilter("[SportCenterId] IS NOT NULL");
+
+            entity.HasOne(d => d.SportCenter)
+                .WithMany()
+                .HasForeignKey(d => d.SportCenterId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Services_SportCenters");
+        });
+
+        // FieldServices
+
+        modelBuilder.Entity<FieldServices>(entity =>
+        {
+            entity.ToTable("FieldServices");
+            entity.HasKey(e => new { e.FieldId, e.ServiceId });
+
+            entity.HasOne(d => d.Field)
+                .WithMany(p => p.FieldServices)
+                .HasForeignKey(d => d.FieldId)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_FieldServices_Fields");
+
+            entity.HasOne(d => d.Service)
+                .WithMany(p => p.FieldServices)
+                .HasForeignKey(d => d.ServiceId)
+                .OnDelete(DeleteBehavior.Cascade)
+                .HasConstraintName("FK_FieldServices_Services");
         });
 
 
@@ -617,6 +649,40 @@ public partial class AppDbContext : DbContext
                 .HasForeignKey(d => d.OwnerId)
                 .OnDelete(DeleteBehavior.ClientSetNull)
                 .HasConstraintName("FK_SportCenters_Users");
+
+            entity.Property(e => e.WardCode).HasMaxLength(5).IsUnicode(false).IsFixedLength();
+            entity.HasIndex(e => e.WardCode, "IX_SportCenters_WardCode");
+            entity.HasOne(d => d.Ward)
+                .WithMany()
+                .HasForeignKey(d => d.WardCode)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_SportCenters_Wards");
+        });
+
+        // Administrative units (read-only reference data)
+        modelBuilder.Entity<Province>(entity =>
+        {
+            entity.ToTable("Provinces");
+            entity.HasKey(e => e.Code);
+            entity.Property(e => e.Code).HasMaxLength(2).IsUnicode(false).IsFixedLength();
+            entity.Property(e => e.Name).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.PostalCodePrefix).HasMaxLength(50).IsUnicode(false);
+        });
+
+        modelBuilder.Entity<Ward>(entity =>
+        {
+            entity.ToTable("Wards");
+            entity.HasKey(e => e.Code);
+            entity.Property(e => e.Code).HasMaxLength(5).IsUnicode(false).IsFixedLength();
+            entity.Property(e => e.Name).HasMaxLength(100).IsRequired();
+            entity.Property(e => e.ProvinceCode).HasMaxLength(2).IsUnicode(false).IsFixedLength();
+            entity.Property(e => e.PostalCode).HasMaxLength(10).IsUnicode(false);
+            entity.HasIndex(e => e.ProvinceCode, "IX_Wards_ProvinceCode");
+            entity.HasOne(d => d.Province)
+                .WithMany(p => p.Wards)
+                .HasForeignKey(d => d.ProvinceCode)
+                .OnDelete(DeleteBehavior.ClientSetNull)
+                .HasConstraintName("FK_Wards_Provinces");
         });
 
 

@@ -221,7 +221,15 @@ function FieldRow({
   return (
     <>
       <tr className={removed ? 'opacity-60' : ''}>
-        <td className="py-3 font-label text-label-lg">{field.fieldName}</td>
+        <td className="py-3 font-label text-label-lg">
+          {removed ? (
+            field.fieldName
+          ) : (
+            <Link to={`/owner/fields/${field.id}/services`} className="hover:text-light-primary hover:underline">
+              {field.fieldName}
+            </Link>
+          )}
+        </td>
         <td className="py-3">{field.fieldType}</td>
         <td className="py-3 tabular-nums">{formatMoney(field.pricePerSlot)}</td>
         <td className="py-3">
@@ -245,6 +253,10 @@ function FieldRow({
               <button type="button" onClick={onEdit} className={smallButton}>
                 Edit
               </button>
+              <Link to={`/owner/fields/${field.id}/services`} className={smallButton}>
+                <Icon name="local_drink" className="text-[16px]" />
+                Services
+              </Link>
               {field.status === 'Active' && (
                 <Link
                   to={`/owner/fields/${field.id}/close`}

@@ -95,7 +95,7 @@ function FavoriteCard({ favorite, onRemove }: { favorite: FavoriteResponse; onRe
               <Icon name="star" filled className="text-body-md text-status-amber-text" /> {formatRating(center.averageRating)}
             </span>
           </div>
-          <p className="font-body text-body-sm text-light-on-surface-variant">{center.address}</p>
+          <p className="font-body text-body-sm text-light-on-surface-variant">{center.fullAddress || center.address}</p>
           {center.minPricePerSlot != null && (
             <div className="font-label text-label-md text-light-primary tabular-nums">From {formatMoney(center.minPricePerSlot)} / slot</div>
           )}

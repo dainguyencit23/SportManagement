@@ -38,6 +38,7 @@ import OwnerBookingsPage from './pages/owner/OwnerBookingsPage';
 import OwnerCheckInPage from './pages/owner/OwnerCheckInPage';
 import OwnerRefundsPage from './pages/owner/OwnerRefundsPage';
 import OwnerReviewsPage from './pages/owner/OwnerReviewsPage';
+import OwnerFieldServicesPage from './pages/owner/OwnerFieldServicesPage';
 import { AdminLayout } from './components/OwnerLayout';
 import AdminUsersPage from './pages/admin/AdminUsersPage';
 import AdminUserDetailPage from './pages/admin/AdminUserDetailPage';
@@ -88,6 +89,7 @@ export default function App() {
         <Route path="centers/:id/edit" element={<OwnerCenterFormPage />} />
         <Route path="fields" element={<OwnerFieldsPage />} />
         <Route path="fields/:id/close" element={<OwnerCloseFieldPage />} />
+        <Route path="fields/:id/services" element={<OwnerFieldServicesPage />} />
         <Route path="bookings" element={<OwnerBookingsPage />} />
         <Route path="check-in" element={<OwnerCheckInPage />} />
         <Route path="refunds" element={<OwnerRefundsPage />} />

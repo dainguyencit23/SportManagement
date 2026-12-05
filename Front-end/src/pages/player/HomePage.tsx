@@ -223,7 +223,7 @@ function CenterCard({
           </div>
           <p className="font-body text-body-sm text-light-on-surface-variant flex items-center gap-1">
             <Icon name="location_on" className="text-body-md text-light-outline shrink-0" />
-            <span>{center.address}</span>
+            <span>{center.fullAddress || center.address}</span>
           </p>
         </div>
         <div className="pt-gutter-sm border-t border-light-surface-container-low flex items-center justify-between gap-gutter-sm">

@@ -111,6 +111,8 @@ else
 }
 
 builder.Services.AddScoped<ISportCenterService, SportCenterService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IAdminUnitService, AdminUnitService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
 // ADDED: Smart Booking Recovery (Figures 5, 22, 27 and 28); replaces the empty RecoveryService placeholder.
 builder.Services.AddScoped<IRecoveryOptionService, RecoveryOptionService>();

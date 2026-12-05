@@ -29,7 +29,14 @@ export interface SportCenterResponse {
   /** Set by the API on every center response; used by admin screens to look up the owner. */
   ownerId?: string;
   centerName: string;
+  /** Street part only (house number, street). */
   address: string;
+  wardCode?: string | null;
+  wardName?: string | null;
+  provinceCode?: string | null;
+  provinceName?: string | null;
+  /** Address, ward and province joined for display. */
+  fullAddress?: string;
   description?: string | null;
   status: string;
   createdAt: string;
@@ -75,6 +82,7 @@ export interface FavoriteSportCenter {
   id: string;
   centerName: string;
   address: string;
+  fullAddress?: string;
   description?: string | null;
   status: string;
   imageUrl?: string | null;
@@ -167,6 +175,11 @@ export interface ServiceResponse {
   description?: string | null;
   status: string;
   createdAt: string;
+  /** Owning sport center (null for legacy global services). */
+  sportCenterId?: string | null;
+  sportCenterName?: string | null;
+  /** Fields of that center that offer the service. */
+  fieldIds: string[];
 }
 
 /** Numeric BookingStatus enum from the API. */
@@ -304,6 +317,8 @@ export interface RecoveryOption {
   fieldName: string;
   sportCenterId: string;
   sportCenterName: string;
+  /** Street address, ward and province of the replacement field's center. */
+  sportCenterAddress?: string;
   bookingDate: string;
   timeSlotIds: string[];
   price: number;
@@ -373,3 +388,20 @@ export interface OwnerRefundRow {
 
 /** Field status names as the API sends them. */
 export type FieldStatusName = 'Active' | 'Inactive' | 'Maintenance' | 'Closed';
+
+/** Vietnamese province-level unit (34 since 2025-07-01). */
+export interface Province {
+  code: string;
+  name: string;
+  /** "City" (Thành phố) or "Province" (Tỉnh). */
+  type: string;
+}
+
+/** Ward, commune or special zone of one province. */
+export interface Ward {
+  code: string;
+  name: string;
+  /** "Ward" (Phường), "Commune" (Xã) or "SpecialZone" (Đặc khu). */
+  type: string;
+  provinceCode: string;
+}

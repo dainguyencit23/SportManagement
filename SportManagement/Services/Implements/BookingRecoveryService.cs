@@ -236,6 +236,17 @@ namespace SportManagement.Services.Implements
                     if (option.Status != RecoveryOptionStatus.Available || !option.BookingDate.HasValue)
                         return false;
 
+                    // RULE: Add-on services belong to one sport center, so a booking with services only moves within its center.
+                    // Options are generated that way; this also blocks offers created before the rule existed.
+                    var centers = await _context.Fields
+                        .AsNoTracking()
+                        .Where(field => field.Id == currentBooking.FieldId || field.Id == option.FieldId)
+                        .Select(field => new { field.Id, field.SportCenterId })
+                        .ToListAsync();
+                    var movesCenter = centers.Select(item => item.SportCenterId).Distinct().Count() > 1;
+                    if (movesCenter && await _context.BookingServices.AsNoTracking().AnyAsync(item => item.BookingId == currentBooking.Id))
+                        throw new InvalidOperationException("This booking has add-on services, so it can only move to a field of the same sport center.");
+
                     // RULE: Re-check the replacement slots inside the transaction; the slot may have just been taken (Figure 27).
                     var slotIds = option.RecoveryOptionSlots.Select(slot => slot.SlotId).Distinct().ToList();
                     var stillAvailable = await _availabilityService.AreSlotsAvailableAsync(

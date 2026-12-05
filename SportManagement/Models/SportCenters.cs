@@ -24,6 +24,9 @@ namespace SportManagement.Models
         [Required(ErrorMessage = "Address is required")]
         public string Address { get; set; } = string.Empty;
         public string? Description { get; set; }
+        /// <summary>Official ward code; the province comes from the ward. Null for centers created before locations existed.</summary>
+        public string? WardCode { get; set; }
+        public virtual Ward? Ward { get; set; }
         public SportCenterStatus Status { get; set; } = SportCenterStatus.Active;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public virtual ICollection<SportCenterImages> Images { get; set; } = new List<SportCenterImages>();

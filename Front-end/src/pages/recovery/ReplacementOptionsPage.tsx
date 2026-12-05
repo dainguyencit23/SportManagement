@@ -29,7 +29,9 @@ export default function ReplacementOptionsPage() {
   const [slotMap, setSlotMap] = useState<Map<string, AvailableSlot>>(new Map());
 
   useEffect(() => {
-    loadSlotMap().then(setSlotMap).catch(() => undefined);
+    loadSlotMap()
+      .then(setSlotMap)
+      .catch(() => undefined);
   }, []);
 
   const centerId = context.field?.sportCenterId;
@@ -70,7 +72,9 @@ export default function ReplacementOptionsPage() {
       .sort((a, b) => a.startTime.localeCompare(b.startTime));
     if (slots.length === 0) return '';
     const contiguous = slots.every((s, i) => i === 0 || s.startTime === slots[i - 1]!.endTime);
-    return contiguous ? formatTimeRange(slots[0]!.startTime, slots[slots.length - 1]!.endTime) : slots.map((s) => formatTimeRange(s.startTime, s.endTime)).join(', ');
+    return contiguous
+      ? formatTimeRange(slots[0]!.startTime, slots[slots.length - 1]!.endTime)
+      : slots.map((s) => formatTimeRange(s.startTime, s.endTime)).join(', ');
   }
 
   const selectClass =
@@ -104,7 +108,11 @@ export default function ReplacementOptionsPage() {
                 {fieldLabel(context.field)} · {context.centerName}
               </div>
               <div className="font-body text-body-sm text-light-on-surface-variant tabular-nums">
-                {[booking.bookingDate ? formatDate(booking.bookingDate) : null, slotRangeText(booking), originalFieldPrice !== null ? formatMoney(originalFieldPrice) : null]
+                {[
+                  booking.bookingDate ? formatDate(booking.bookingDate) : null,
+                  slotRangeText(booking),
+                  originalFieldPrice !== null ? formatMoney(originalFieldPrice) : null,
+                ]
                   .filter(Boolean)
                   .join(' · ')}
               </div>
@@ -153,7 +161,11 @@ export default function ReplacementOptionsPage() {
         {error && <ErrorState message={error} />}
         {!error && !data && [0, 1].map((i) => <Skeleton key={i} className="h-40" />)}
         {data && data.options.length === 0 && (
-          <EmptyState icon="search_off" title="No replacement options" message="Try a higher max price or all nearby centers, or reject all for a full refund." />
+          <EmptyState
+            icon="search_off"
+            title="No replacement options"
+            message="Try a higher max price or all nearby centers, or reject all for a full refund."
+          />
         )}
 
         {data && data.options.length > 0 && (
@@ -169,6 +181,11 @@ export default function ReplacementOptionsPage() {
                     <div className="min-w-0">
                       <h2 className="font-title text-title-md text-light-on-surface">{option.fieldName}</h2>
                       <p className="font-body text-body-sm text-light-on-surface-variant truncate">{option.sportCenterName}</p>
+                      {option.sportCenterAddress && (
+                        <p className="font-body text-body-sm text-light-on-surface-variant truncate" title={option.sportCenterAddress}>
+                          {option.sportCenterAddress}
+                        </p>
+                      )}
                     </div>
                     <span className="shrink-0 inline-flex items-center px-2.5 py-0.5 rounded-full bg-status-blue-bg text-status-blue-text font-label text-label-sm tabular-nums">
                       {option.score}% match
@@ -189,11 +206,7 @@ export default function ReplacementOptionsPage() {
                         {cheaper ? `${formatMoney(-option.priceDifference)} cheaper – difference refunded` : 'Same price'}
                       </span>
                     </div>
-                    <Link
-                      to={`/recoveries/${id}/options/${option.optionId}`}
-                      state={{ option, bookingId, originalFieldPrice }}
-                      className={primaryButton}
-                    >
+                    <Link to={`/recoveries/${id}/options/${option.optionId}`} state={{ option, bookingId, originalFieldPrice }} className={primaryButton}>
                       Choose this field
                     </Link>
                   </div>

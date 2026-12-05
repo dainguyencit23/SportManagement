@@ -151,10 +151,11 @@ goes to `/owner`; players see "Owners only".
 |---|---|---|
 | `/owner` | owner_overview | `GET /api/sport-centers/mine`, `GET /api/fields/mine`, `GET /api/bookings/owner`, `GET /api/refunds/pending`, notifications |
 | `/owner/centers` | owner_my_centers | `GET /api/sport-centers/mine` |
-| `/owner/centers/:id` | owner_center_detail | `GET /api/sport-centers/mine/{id}`, image add/remove, `DELETE /api/sport-centers/{id}`, `GET /api/fields/mine` |
+| `/owner/centers/:id` | owner_center_detail | `GET /api/sport-centers/mine/{id}`, image add/remove, `DELETE /api/sport-centers/{id}`, `GET /api/fields/mine`, center services (`GET /api/services/mine`, `POST` / `PUT` / `DELETE /api/services`, activate, deactivate) |
 | `/owner/centers/new`, `/owner/centers/:id/edit` | owner_create_edit_center | `POST` / `PUT /api/sport-centers` |
 | `/owner/fields?center=` | owner_field_management | `GET /api/fields/mine`, `POST` / `PUT` / `DELETE /api/fields`, reactivate |
 | `/owner/fields/:id/close` | owner_close_field | `POST /api/fields/{id}/close` |
+| `/owner/fields/:id/services` | (new) services a field offers (tick only) | `GET /api/services/mine`, `PUT /api/fields/{id}/services` |
 | `/owner/bookings?center&field&date&status&booking` | owner_booking_management | `GET /api/bookings/owner`, confirm, reject, check-in, complete, no-show, owner-cancel, `POST /api/recoveries` |
 | `/owner/check-in` | owner_quick_check_in | `GET /api/bookings/owner/by-code/{code}`, check-in |
 | `/owner/refunds?tab=failed` | owner_pending_refunds | `GET /api/refunds/pending`, `GET /api/refunds/failed`, approve, reject, retry |
@@ -187,7 +188,7 @@ Signing in as an admin goes to `/admin`; the player avatar menu shows "Admin Con
 | `/admin/users/:id` | admin_user_detail | `GET /api/users/{id}`, `PUT /api/users/{id}/status` with reason, `DELETE /api/users/{id}`, centers by `ownerId` |
 | `/admin/centers?center=` | admin_sport_centers | `GET /api/sport-centers/admin` (all statuses), owner names from `GET /api/users/{id}` |
 | `/admin/centers/:id/suspend` | admin_suspend_center | `GET /api/sport-centers/admin/{id}`, `POST .../suspend` (returns cancelled count), `POST .../reactivate`, `GET /api/bookings/admin` for the impact |
-| `/admin/services` | admin_service_catalog | `GET /api/services/admin`, `POST` / `PUT` / `DELETE /api/services`, activate, deactivate |
+| `/admin/services` | admin_service_catalog (read-only) | `GET /api/services/admin` |
 | `/admin/bookings?status&date` | admin_all_bookings | `GET /api/bookings/admin` |
 | `/admin/reviews` | admin_review_moderation | `GET /api/reviews` (no center = all), `DELETE /api/reviews/{id}` |
 | `/admin/notifications`, `/admin/account` | (reused screens) | notifications open `/admin/bookings` |
@@ -198,7 +199,32 @@ Backend changes for this batch:
 
 Notes:
 - The suspend API has no reason field, so the screen does not ask for one.
-- Deleting a service already used in bookings deactivates it instead; the screen says so.
+- Services are managed by owners (see "Center services" below); the Admin catalog only lists them.
+
+### Center services (field ↔ service)
+
+- Each service belongs to one sport center; two centers each have their own "Nước suối" with its own id and price.
+- A service is offered on many fields of its center and a field offers many services (`FieldServices`).
+- Owners manage services on the center screen (My Centers → Manage → Services): add, edit, activate/deactivate and
+  delete, and tick the fields that offer each service. Editing a service changes it on every field that offers it;
+  prices already in bookings keep their snapshot.
+- A field screen (Field Management → field name or "Services") only ticks which of the center's services that field
+  offers, and links back to the center screen to add or edit services.
+- Players booking a field only see that field's Active services (`GET /api/fields/{id}/services`). The API rejects
+  other services when a booking is created, and when a Pending booking moves to a field that does not offer them.
+- Deleting a service already used in bookings deactivates it instead.
+- Schema change: run `Database/2026-12-05_center_services.sql` (see the root README).
+
+### Center location (province → ward)
+
+- The center form asks for Province / City, then Ward / Commune (only that province's wards, from
+  `GET /api/provinces` and `GET /api/provinces/{code}/wards`), then the street address. Changing the province clears the ward.
+- The API receives only `wardCode` and derives the province, so ward and province always match. Responses carry
+  `wardName`, `provinceName` and `fullAddress` ("street, ward, province"), which the center screens show.
+- Smart Booking Recovery searches ring by ring: same center, then the same ward, then the same province, and stops once
+  it has 5 options; a booking with add-on services stays in its center. Options are listed in that ring order and show
+  the center's full address.
+- Schema change: run the three `Database/2026-12-06_admin_units_*` / `center_ward` scripts (see the root README).
 
 ## Project structure
 

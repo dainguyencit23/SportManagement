@@ -9,5 +9,9 @@
         public string? Description { get; set; }
         public string Status { get; set; }
         public DateTime CreatedAt { get; set; }
+        // ADDED: Owning sport center (null for legacy global services) and the fields that offer the service.
+        public Guid? SportCenterId { get; set; }
+        public string? SportCenterName { get; set; }
+        public List<Guid> FieldIds { get; set; } = new();
     }
 }
