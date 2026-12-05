@@ -182,42 +182,61 @@ public sealed class RefundService : IRefundService
     public async Task<int> RetryRecoveryRefundsAsync(int maxCount)
     {
         if (maxCount < 1 || maxCount > 500)
-            throw new ArgumentOutOfRangeException(nameof(maxCount), "The retry count must be between 1 and 500.");
+            throw new ArgumentOutOfRangeException(nameof(maxCount),"The retry count must be between 1 and 500.");
 
         var ids = await _context.Refunds
             .AsNoTracking()
-            .Where(item => item.Status == RefundStatus.Failed
+            .Where(item =>
+                (item.Status == RefundStatus.Approved
+                    || item.Status == RefundStatus.Failed)
                 && item.IdempotencyKey != null
                 && item.Reason != null
-                && item.Reason.StartsWith($"{ReasonMetadataPrefix}{(int)RefundInitiatorType.Recovery}:"))
+                && item.Reason.StartsWith(
+                    $"{ReasonMetadataPrefix}{(int)RefundInitiatorType.Recovery}:"))
             .OrderBy(item => item.CreatedAt)
             .Select(item => item.Id)
             .Take(maxCount)
             .ToListAsync();
 
         var retried = 0;
+
         foreach (var id in ids)
         {
             try
             {
-                await RetryFailedRefundCoreAsync(id, ownerId: null);
+                var status = await _context.Refunds
+                    .AsNoTracking()
+                    .Where(item => item.Id == id)
+                    .Select(item => item.Status)
+                    .FirstOrDefaultAsync();
+
+                if (status == RefundStatus.Approved)
+                {
+                    await ProcessApprovedRefundAsync(id);
+                }
+                else if (status == RefundStatus.Failed)
+                {
+                    await RetryFailedRefundCoreAsync(id, ownerId: null);
+                }
 
                 var finalStatus = await _context.Refunds
                     .AsNoTracking()
                     .Where(item => item.Id == id)
                     .Select(item => (RefundStatus?)item.Status)
                     .FirstOrDefaultAsync();
+
                 if (finalStatus == RefundStatus.Succeeded)
                     retried++;
             }
             catch (Exception exception)
             {
-                _logger.LogError(exception, "Recovery refund retry failed for refund {RefundId}.", id);
+                _logger.LogError(exception,"Recovery refund retry failed for refund {RefundId}.",id);
             }
         }
 
         return retried;
     }
+
 
     public Task<bool> HasRecoveryRefundAsync(string idempotencyKey)
     {
