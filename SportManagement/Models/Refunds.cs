@@ -25,6 +25,8 @@ namespace SportManagement.Models
         [Required]
         public decimal Amount { get; set; }
 
+        [StringLength(200)]
+        public string? IdempotencyKey { get; set; }
         [StringLength(500)]
         public string? Reason { get; set; }
         // ADDED: Gateway and owner review metadata.

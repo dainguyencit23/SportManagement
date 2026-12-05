@@ -15,6 +15,7 @@ namespace SportManagement.DTOs.Payments.Responses
         public DateTime? ExpiresAt { get; set; }
         public string? GatewayTransactionNo { get; set; }
         public string? GatewayResponseCode { get; set; }
+        public Guid? RecoveryOptionId { get; set; }
     }
 }
 

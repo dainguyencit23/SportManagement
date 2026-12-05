@@ -12,13 +12,20 @@ namespace SportManagement.Services.Implements
         private readonly ISportCenterRepository _sportCenterRepository;
         private readonly IUserRepository _userRepository;
         private readonly INotificationService _notificationService;
+        private readonly IRecoveryClosureService _recoveryClosureService;
         private readonly ILogger<SportCenterService> _logger;
 
-        public SportCenterService(ISportCenterRepository sportCenterRepository, IUserRepository userRepository, INotificationService notificationService, ILogger<SportCenterService> logger)
+        public SportCenterService(
+            ISportCenterRepository sportCenterRepository,
+            IUserRepository userRepository,
+            INotificationService notificationService,
+            IRecoveryClosureService recoveryClosureService,
+            ILogger<SportCenterService> logger)
         {
             _sportCenterRepository = sportCenterRepository;
             _userRepository = userRepository;
             _notificationService = notificationService;
+            _recoveryClosureService = recoveryClosureService;
             _logger = logger;
         }
 
@@ -151,8 +158,45 @@ namespace SportManagement.Services.Implements
             return center == null ? null : await ToDetailDtoAsync(center, f => f.Status != FieldStatus.Inactive);
         }
 
-        // Figure 36e: Suspend sport center
-        // TODO: implement SuspendAsync after IRefundService / IPaymentService are implemented.
+        public async Task<IReadOnlyList<Guid>?> SuspendAsync(Guid centerId, Guid adminId, string reason)
+        {
+            if (centerId == Guid.Empty)
+                throw new ArgumentException("SportCenterId is required.", nameof(centerId));
+            if (string.IsNullOrWhiteSpace(reason))
+                throw new ArgumentException("A suspension reason is required.", nameof(reason));
+
+            await RoleGuard.RequireActiveAsync(
+                _userRepository, adminId, "Admin", "Only an active administrator can suspend a sport center.");
+
+            var bookingIds = await _sportCenterRepository.SuspendAsync(centerId, reason.Trim());
+            if (bookingIds == null)
+                return null;
+
+            foreach (var bookingId in bookingIds)
+            {
+                try
+                {
+                    await _recoveryClosureService.CloseForBookingAsync(bookingId);
+                }
+                catch (Exception exception)
+                {
+                    _logger.LogError(
+                        exception,
+                        "Could not close recovery for booking {BookingId} after suspending sport center {SportCenterId}.",
+                        bookingId,
+                        centerId);
+                }
+            }
+
+            await SafeNotifyAsync(() => _notificationService.NotifySportCenterSuspendedAsync(centerId));
+            if (bookingIds.Count > 0)
+            {
+                await SafeNotifyAsync(
+                    () => _notificationService.NotifyBookingsCancelledBySuspensionAsync(bookingIds));
+            }
+
+            return bookingIds;
+        }
 
         public async Task ReactivateAsync(Guid centerId, Guid adminId)
         {

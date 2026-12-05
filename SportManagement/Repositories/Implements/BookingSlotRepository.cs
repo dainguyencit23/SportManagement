@@ -39,6 +39,32 @@ namespace SportManagement.Repositories.Implements
                 .ToListAsync();
         }
 
+        public async Task<Dictionary<Guid, HashSet<Guid>>> GetBookedSlotIdsByFieldsAsync(
+            IReadOnlyCollection<Guid> fieldIds, DateOnly bookingDate, IEnumerable<BookingStatus> statuses)
+        {
+            ArgumentNullException.ThrowIfNull(fieldIds);
+            ArgumentNullException.ThrowIfNull(statuses);
+
+            var fields = fieldIds.Distinct().ToArray();
+            var statusValues = statuses.Distinct().ToArray();
+
+            if (fields.Length == 0 || statusValues.Length == 0)
+                return new Dictionary<Guid, HashSet<Guid>>();
+
+            var booked = await _context.BookingSlots
+                .Where(slot =>
+                    slot.Booking != null &&
+                    fields.Contains(slot.Booking.FieldId) &&
+                    slot.Booking.BookingDate == bookingDate &&
+                    statusValues.Contains(slot.Booking.Status))
+                .Select(slot => new { slot.Booking!.FieldId, slot.SlotId })
+                .ToListAsync();
+
+            return booked
+                .GroupBy(slot => slot.FieldId)
+                .ToDictionary(group => group.Key, group => group.Select(slot => slot.SlotId).ToHashSet());
+        }
+
         public async Task<BookingSlots?> GetByIdAsync(Guid id)
         {
             return await _context.BookingSlots

@@ -132,14 +132,59 @@ namespace SportManagement.Services.Implements
         /// <returns>Positive means additional payment, negative means refund of the difference, and zero means no adjustment.</returns>
         /// <exception cref="KeyNotFoundException">The booking, option, field, or slot does not exist.</exception>
         /// <exception cref="InvalidOperationException">The option does not belong to this booking's recovery or field pricing is invalid.</exception>
-        public Task<RecoveryPriceDifferenceDto> CalculateRecoveryDifferenceAsync(Guid bookingId, Guid recoveryOptionId)
+        public async Task<RecoveryPriceDifferenceDto> CalculateRecoveryDifferenceAsync(Guid bookingId, Guid recoveryOptionId)
         {
             if (bookingId == Guid.Empty)
                 throw new ArgumentException("Booking ID must not be empty.", nameof(bookingId));
             if (recoveryOptionId == Guid.Empty)
                 throw new ArgumentException("Recovery option ID must not be empty.", nameof(recoveryOptionId));
 
-            return CalculateRecoveryDifferenceCore(bookingId, recoveryOptionId);
+            var booking = await _bookingRepo.GetByIdWithBookingSlotsNoTrackingAsync(bookingId)
+                ?? throw new KeyNotFoundException("Booking not found.");
+            var option = await _bookingRecoveryRepo.GetOptionByIdNoTrackingAsync(recoveryOptionId)
+                ?? throw new KeyNotFoundException("Recovery option not found.");
+
+            if (option.Recovery?.BookingId != booking.Id)
+                throw new InvalidOperationException("The recovery option does not belong to this booking.");
+
+            return await CalculateRecoveryDifferenceAsync(
+                booking.FieldId, option.FieldId, booking.BookingSlots.Select(slot => slot.SlotId));
+        }
+
+        public async Task<RecoveryPriceDifferenceDto> CalculateRecoveryDifferenceAsync(
+            Guid originalFieldId,
+            Guid replacementFieldId,
+            IEnumerable<Guid> slotIds)
+        {
+            if (originalFieldId == Guid.Empty)
+                throw new ArgumentException("Original field ID must not be empty.", nameof(originalFieldId));
+            if (replacementFieldId == Guid.Empty)
+                throw new ArgumentException("Replacement field ID must not be empty.", nameof(replacementFieldId));
+            if (originalFieldId == replacementFieldId)
+                throw new ArgumentException("Original and replacement fields must differ.", nameof(replacementFieldId));
+
+            var requestedSlotIds = NormalizeSlotIds(slotIds);
+            var originalPrice = await CalculateFieldPriceCoreAsync(originalFieldId, requestedSlotIds);
+            var replacementPrice = await CalculateFieldPriceCoreAsync(replacementFieldId, requestedSlotIds);
+            var difference = decimal.Round(
+                replacementPrice.TotalPrice - originalPrice.TotalPrice,
+                0,
+                MidpointRounding.AwayFromZero);
+
+            var adjustmentType = difference switch
+            {
+                > 0m => RecoveryAdjustmentType.AdditionalPayment,
+                < 0m => RecoveryAdjustmentType.Refund,
+                _ => RecoveryAdjustmentType.None
+            };
+
+            return new RecoveryPriceDifferenceDto
+            {
+                OriginalPrice = originalPrice.TotalPrice,
+                NewPrice = replacementPrice.TotalPrice,
+                Difference = difference,
+                AdjustmentType = adjustmentType
+            };
         }
 
         /// <summary>Validates an expected amount using current Pending prices or the stored total for other statuses (Figure 21).</summary>
@@ -287,48 +332,6 @@ namespace SportManagement.Services.Implements
 
         // TEAM-DECISION: Option A (field price only, current prices) original = old field PricePerSlot x slot count; replacement = new field PricePerSlot x same slot count; difference = replacement - original.
         // RULE: Difference > 0 means additional payment, < 0 means refund of the difference only, and = 0 means none (Figures 27 and 25).
-        // ASSUMPTION: Example only: 2 slots x 200,000 old versus 2 slots x 250,000 new gives +100,000.
-        // TEAM-DECISION: Weakness: original price uses the old field's CURRENT price, not the amount paid, so it may differ after a price change.
-        // TEAM-DECISION: Option B compares stored Booking.TotalPrice with replacement field price plus services; it requires BookingServices.Price semantics.
-        // TEAM-DECISION: Option C trusts the recovery option's stored price snapshot.
-        private async Task<RecoveryPriceDifferenceDto> CalculateRecoveryDifferenceCore(Guid bookingId, Guid recoveryOptionId)
-        {
-            var booking = await _bookingRepo.GetByIdWithBookingSlotsNoTrackingAsync(bookingId)
-                ?? throw new KeyNotFoundException("Booking not found.");
-            var option = await _bookingRecoveryRepo.GetOptionByIdNoTrackingAsync(recoveryOptionId)
-                ?? throw new KeyNotFoundException("Recovery option not found.");
-
-            if (option.Recovery?.BookingId != booking.Id)
-                throw new InvalidOperationException("The recovery option does not belong to this booking.");
-
-            var slotIds = booking.BookingSlots.Select(slot => slot.SlotId).ToList();
-            if (slotIds.Count == 0)
-                throw new InvalidOperationException("The booking has no slots to price for recovery.");
-
-            // TEAM-DECISION: Services are excluded because Figure 27 swaps the field and retains the booking's slots; Option B can include unchanged services.
-            // TEAM-DECISION: Earlier recovery charges and partial refunds are ignored; Figure 25 defines refund flows but not their effect on a later recovery difference.
-            // TEAM-DECISION: RecoveryOptions.Price and PriceDifference are recomputed, not trusted; Option C can trust a defined stored snapshot (Figure 27).
-            // TEAM-DECISION: Only option ownership is checked; status, expiry, and replacement-field availability remain the recovery flow's responsibility (Figure 27).
-            var originalPrice = await CalculateFieldPriceCoreAsync(booking.FieldId, slotIds);
-            var replacementPrice = await CalculateFieldPriceCoreAsync(option.FieldId, slotIds);
-            var difference = RoundMoney(replacementPrice.TotalPrice - originalPrice.TotalPrice);
-
-            var adjustmentType = difference switch
-            {
-                > 0m => RecoveryAdjustmentType.AdditionalPayment,
-                < 0m => RecoveryAdjustmentType.Refund,
-                _ => RecoveryAdjustmentType.None
-            };
-
-            return new RecoveryPriceDifferenceDto
-            {
-                OriginalPrice = originalPrice.TotalPrice,
-                NewPrice = replacementPrice.TotalPrice,
-                Difference = difference,
-                AdjustmentType = adjustmentType
-            };
-        }
-
         private static List<Guid> NormalizeSlotIds(IEnumerable<Guid> slotIds)
         {
             ArgumentNullException.ThrowIfNull(slotIds);

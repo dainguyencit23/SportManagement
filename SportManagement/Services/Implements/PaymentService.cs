@@ -1,5 +1,3 @@
-using System.Data;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SportManagement.Data;
@@ -8,7 +6,7 @@ using SportManagement.DTOs.Payments.Gateway;
 using SportManagement.DTOs.Payments.Responses;
 using SportManagement.DTOs.Refunds.Requests;
 using SportManagement.Models;
-using SportManagement.Services.Exceptions;
+using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Interfaces;
 
 namespace SportManagement.Services.Implements;
@@ -22,6 +20,7 @@ public sealed class PaymentService : IPaymentService
     private const int SuccessfulPaymentSweepMaximumBatches = 50;
 
     private readonly AppDbContext _context;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IPaymentGateway _paymentGateway;
     private readonly IBookingService _bookingService;
     private readonly IRefundService _refundService;
@@ -39,6 +38,7 @@ public sealed class PaymentService : IPaymentService
     /// <param name="logger">The service logger.</param>
     public PaymentService(
         AppDbContext context,
+        IUnitOfWork unitOfWork,
         IPaymentGateway paymentGateway,
         IBookingService bookingService,
         IRefundService refundService,
@@ -47,6 +47,7 @@ public sealed class PaymentService : IPaymentService
         ILogger<PaymentService> logger)
     {
         _context = context;
+        _unitOfWork = unitOfWork;
         _paymentGateway = paymentGateway;
         _bookingService = bookingService;
         _refundService = refundService;
@@ -76,7 +77,7 @@ public sealed class PaymentService : IPaymentService
                 .FirstOrDefaultAsync(item => item.Id == bookingId)
                 ?? throw new KeyNotFoundException("Booking not found.");
             if (booking.UserId != userId)
-                throw new InvalidOperationException("Only the booking's player can create its payment.");
+                throw new UnauthorizedAccessException("Only the booking's player can create its payment.");
             if (booking.Status != BookingStatus.Pending)
                 throw new InvalidOperationException("Only Pending bookings can be paid.");
             if (booking.TotalPrice <= 0m)
@@ -86,7 +87,9 @@ public sealed class PaymentService : IPaymentService
                 throw new InvalidOperationException("The booking total price must be a whole amount of VND.");
 
             var hasSucceededPayment = await _context.Payments
-                .AnyAsync(item => item.BookingId == bookingId && item.Status == PaymentStatus.Succeeded);
+                .AnyAsync(item => item.BookingId == bookingId
+                    && item.RecoveryOptionId == null
+                    && item.Status == PaymentStatus.Succeeded);
             if (hasSucceededPayment)
                 throw new InvalidOperationException("The booking already has a successful payment.");
 
@@ -94,6 +97,7 @@ public sealed class PaymentService : IPaymentService
             // RULE: Reuse an unexpired Pending VNPay payment only when its amount matches the booking's current total.
             var pendingPayment = await _context.Payments
                 .Where(item => item.BookingId == bookingId
+                    && item.RecoveryOptionId == null
                     && item.PaymentMethod == PaymentMethod.VNPay
                     && item.Status == PaymentStatus.Pending
                     && item.Amount == booking.TotalPrice
@@ -128,6 +132,159 @@ public sealed class PaymentService : IPaymentService
             PaymentId = payment.Id,
             Amount = payment.Amount,
             OrderInfo = $"Booking payment {payment.BookingId}",
+            ClientIp = clientIp,
+            CreatedAtUtc = createdAtUtc,
+            ExpiresAtUtc = expiresAtUtc
+        });
+
+        return new CreatePaymentResponseDto
+        {
+            Payment = MapToPaymentResponse(payment),
+            PaymentUrl = gatewayResult.PaymentUrl
+        };
+    }
+
+    public async Task<CreatePaymentResponseDto> CreateRecoveryPaymentAsync(
+        Guid recoveryId,
+        Guid optionId,
+        Guid userId,
+        string clientIp)
+    {
+        ValidateId(recoveryId, nameof(recoveryId));
+        ValidateId(optionId, nameof(optionId));
+        ValidateId(userId, nameof(userId));
+        if (string.IsNullOrWhiteSpace(clientIp))
+            throw new ArgumentException("A client IP address is required.", nameof(clientIp));
+
+        var payment = await ExecuteSerializableTransactionAsync(async () =>
+        {
+            var recovery = await _context.BookingRecoveries
+                .Include(item => item.Booking)
+                .Include(item => item.RecoveryOptions)
+                .FirstOrDefaultAsync(item => item.Id == recoveryId)
+                ?? throw new KeyNotFoundException("Recovery not found.");
+            if (recovery.Booking == null || recovery.Booking.UserId != userId)
+                throw new UnauthorizedAccessException("Only the booking's player can pay for its recovery option.");
+            if (recovery.Status != BookingRecoveryStatus.AwaitingUserConfirmation)
+                throw new InvalidOperationException("The recovery option is not currently claimed for payment.");
+            if (recovery.Booking.Status is not (BookingStatus.Confirmed or BookingStatus.RecoveryRequired))
+                throw new InvalidOperationException("The booking is no longer eligible for recovery.");
+
+            var option = recovery.RecoveryOptions.FirstOrDefault(item => item.Id == optionId)
+                ?? throw new KeyNotFoundException("The recovery option was not found.");
+            if (recovery.Booking.FieldId != option.OriginalFieldId)
+                throw new InvalidOperationException("The booking has already changed fields.");
+            if (option.Status != RecoveryOptionStatus.Selected)
+                throw new InvalidOperationException("The recovery option is no longer available.");
+
+            var amount = option.PriceDifference;
+            if (amount <= 0m || decimal.Truncate(amount) != amount)
+                throw new InvalidOperationException("A recovery payment must be a positive whole amount of VND.");
+
+            var now = DateTime.UtcNow;
+            var recoveryExpiresAt = recovery.ExpiresAt
+                ?? throw new InvalidOperationException("The recovery offer does not have an expiry time.");
+            Payments? claimedPayment = null;
+            if (option.PendingPaymentId.HasValue)
+            {
+                claimedPayment = await _context.Payments
+                    .FirstOrDefaultAsync(item => item.Id == option.PendingPaymentId.Value);
+            }
+
+            if (claimedPayment?.Status is PaymentStatus.Succeeded or PaymentStatus.Processing)
+                return claimedPayment;
+
+            if (recoveryExpiresAt <= now)
+                throw new InvalidOperationException("The recovery offer has expired.");
+
+            await _context.Payments
+                .Where(item => item.RecoveryOptionId == optionId
+                    && item.Status == PaymentStatus.Pending
+                    && item.ExpiresAt <= now)
+                .ExecuteUpdateAsync(update => update.SetProperty(item => item.Status, PaymentStatus.Expired));
+
+            if (claimedPayment != null
+                && claimedPayment.Status == PaymentStatus.Pending
+                && claimedPayment.ExpiresAt > now
+                && claimedPayment.ExpiresAt <= recoveryExpiresAt)
+            {
+                return claimedPayment;
+            }
+            if (claimedPayment?.Status == PaymentStatus.Pending
+                && claimedPayment.ExpiresAt > recoveryExpiresAt)
+            {
+                throw new InvalidOperationException("The existing recovery payment expires after the recovery offer.");
+            }
+
+            var existing = await _context.Payments
+                .Where(item => item.RecoveryOptionId == optionId
+                    && item.Status == PaymentStatus.Pending
+                    && item.Amount == amount
+                    && item.ExpiresAt > now
+                    && item.ExpiresAt <= recoveryExpiresAt)
+                .OrderByDescending(item => item.CreatedAt)
+                .FirstOrDefaultAsync();
+            if (existing != null)
+            {
+                var linked = await _context.RecoveryOptions
+                    .Where(item => item.Id == optionId
+                        && item.RecoveryId == recoveryId
+                        && item.Status == RecoveryOptionStatus.Selected)
+                    .ExecuteUpdateAsync(update => update
+                        .SetProperty(item => item.PendingPaymentId, (Guid?)existing.Id));
+                if (linked != 1)
+                    throw new InvalidOperationException("The selected recovery option changed while the payment was being linked.");
+                return existing;
+            }
+
+            var createdAt = TruncateToWholeSeconds(now);
+            var expiresAt = createdAt.AddMinutes(_options.PaymentExpiryMinutes);
+            if (expiresAt > recoveryExpiresAt)
+                expiresAt = recoveryExpiresAt;
+            if (expiresAt <= createdAt)
+                throw new InvalidOperationException("The recovery offer expires too soon to create a payment.");
+
+            var newPayment = new Payments
+            {
+                BookingId = recovery.BookingId,
+                RecoveryOptionId = optionId,
+                Amount = amount,
+                PaymentMethod = PaymentMethod.VNPay,
+                Status = PaymentStatus.Pending,
+                CreatedAt = createdAt,
+                ExpiresAt = expiresAt
+            };
+            await _context.Payments.AddAsync(newPayment);
+            await _context.SaveChangesAsync();
+            var createdOptionLink = await _context.RecoveryOptions
+                .Where(item => item.Id == optionId
+                    && item.RecoveryId == recoveryId
+                    && item.Status == RecoveryOptionStatus.Selected)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(item => item.PendingPaymentId, (Guid?)newPayment.Id));
+            if (createdOptionLink != 1)
+                throw new InvalidOperationException("The selected recovery option changed while the payment was being created.");
+            return newPayment;
+        });
+
+        if (payment.Status is PaymentStatus.Succeeded or PaymentStatus.Processing)
+        {
+            return new CreatePaymentResponseDto
+            {
+                Payment = MapToPaymentResponse(payment),
+                PaymentUrl = null
+            };
+        }
+
+        var createdAtUtc = AsUtc(payment.CreatedAt
+            ?? throw new InvalidOperationException("The payment creation timestamp is missing."));
+        var expiresAtUtc = AsUtc(payment.ExpiresAt
+            ?? throw new InvalidOperationException("The payment expiry timestamp is missing."));
+        var gatewayResult = await _paymentGateway.CreatePaymentAsync(new GatewayPaymentRequest
+        {
+            PaymentId = payment.Id,
+            Amount = payment.Amount,
+            OrderInfo = $"Recovery payment {payment.RecoveryOptionId}",
             ClientIp = clientIp,
             CreatedAtUtc = createdAtUtc,
             ExpiresAtUtc = expiresAtUtc
@@ -233,8 +390,9 @@ public sealed class PaymentService : IPaymentService
                 var anotherSucceededPayment = await _context.Payments.AnyAsync(item =>
                     item.BookingId == payment.BookingId
                     && item.Id != payment.Id
+                    && item.RecoveryOptionId == null
                     && item.Status == PaymentStatus.Succeeded);
-                if (anotherSucceededPayment)
+                if (payment.RecoveryOptionId == null && anotherSucceededPayment)
                 {
                     // TEAM-DECISION: D21 keeps one Succeeded payment per booking; the duplicate charge is traced, not recorded as Succeeded.
                     payment.GatewayTransactionNo = callback.GatewayTransactionNo;
@@ -393,6 +551,11 @@ public sealed class PaymentService : IPaymentService
                         break;
 
                     case GatewayTransactionStatus.Pending:
+                        _logger.LogDebug(
+                            "Gateway payment {PaymentId} is still Pending after its payment window; leaving it unresolved for reconciliation.",
+                            paymentId);
+                        break;
+
                     case GatewayTransactionStatus.NotFound:
                         if (await ApplyExpiredPaymentAsync(paymentId))
                             changedCount++;
@@ -439,6 +602,7 @@ public sealed class PaymentService : IPaymentService
                         && payment.PaidAt.HasValue
                         && payment.PaidAt.Value >= cutoff
                         && payment.PaidAt.Value <= now
+                        && payment.RecoveryOptionId == null
                         && payment.Id.CompareTo(lastProcessedId) > 0
                         && payment.Booking != null
                         && (payment.Booking.Status == BookingStatus.Pending
@@ -630,10 +794,12 @@ public sealed class PaymentService : IPaymentService
             if (!eligible)
                 return false;
 
-            var hasOtherSucceededPayment = await _context.Payments.AnyAsync(item =>
-                item.BookingId == payment.BookingId
-                && item.Id != payment.Id
-                && item.Status == PaymentStatus.Succeeded);
+            var hasOtherSucceededPayment = payment.RecoveryOptionId == null
+                && await _context.Payments.AnyAsync(item =>
+                    item.BookingId == payment.BookingId
+                    && item.Id != payment.Id
+                    && item.RecoveryOptionId == null
+                    && item.Status == PaymentStatus.Succeeded);
             if (hasOtherSucceededPayment)
             {
                 // TEAM-DECISION: D21 keeps one Succeeded payment per booking; the duplicate charge is traced, not recorded as Succeeded.
@@ -695,6 +861,12 @@ public sealed class PaymentService : IPaymentService
         bool notifyPaymentCompleted,
         bool logFailures = true)
     {
+        var isRecoveryPayment = await _context.Payments
+            .AsNoTracking()
+            .AnyAsync(item => item.Id == paymentId && item.RecoveryOptionId != null);
+        if (isRecoveryPayment)
+            return true;
+
         var (bookingId, bookingStatus) = await GetBookingStateForPaymentAsync(paymentId);
         if (IsLatePaymentBookingStatus(bookingStatus))
             return await TryCreateLatePaymentRefundAsync(bookingId, paymentId, logFailures);
@@ -803,45 +975,13 @@ public sealed class PaymentService : IPaymentService
         }
     }
 
-    private async Task NotifySafelyAsync(Func<Task> notification, string eventName, Guid paymentId)
-    {
-        try
-        {
-            await notification();
-        }
-        catch (Exception exception)
-        {
-            _logger.LogError(exception, "Failed to send the {EventName} notification for payment {PaymentId}.", eventName, paymentId);
-        }
-    }
+    private Task NotifySafelyAsync(Func<Task> notification, string eventName, Guid paymentId) =>
+        ServiceExecutionHelpers.TrySendNotificationAsync(
+            _logger, notification, eventName, "payment", paymentId, LogLevel.Error);
 
-    private async Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation)
-    {
-        await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-        try
-        {
-            var result = await operation();
-            await transaction.CommitAsync();
-            return result;
-        }
-        catch (Exception exception)
-        {
-            try
-            {
-                await transaction.RollbackAsync();
-            }
-            catch (Exception rollbackException)
-            {
-                _logger.LogError(rollbackException, "Rollback failed while handling a payment operation failure.");
-            }
-
-            if (ContainsSqlServerDeadlock(exception))
-                throw new ConcurrencyConflictException(
-                    "The payment operation conflicted with another database transaction. Please retry the request.",
-                    exception);
-            throw;
-        }
-    }
+    private Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation) =>
+        ServiceExecutionHelpers.ExecuteSerializableTransactionAsync(
+            _unitOfWork, operation, "payment");
 
     private static PaymentResponseDto MapToPaymentResponse(Payments payment)
     {
@@ -856,7 +996,8 @@ public sealed class PaymentService : IPaymentService
             CreatedAt = payment.CreatedAt.HasValue ? AsUtc(payment.CreatedAt.Value) : DateTime.MinValue,
             ExpiresAt = payment.ExpiresAt.HasValue ? AsUtc(payment.ExpiresAt.Value) : null,
             GatewayTransactionNo = payment.GatewayTransactionNo,
-            GatewayResponseCode = payment.GatewayResponseCode
+            GatewayResponseCode = payment.GatewayResponseCode,
+            RecoveryOptionId = payment.RecoveryOptionId
         };
     }
 
@@ -903,19 +1044,7 @@ public sealed class PaymentService : IPaymentService
 
     private static void ValidateId(Guid id, string parameterName)
     {
-        if (id == Guid.Empty)
-            throw new ArgumentException("Identifier must not be empty.", parameterName);
-    }
-
-    private static bool ContainsSqlServerDeadlock(Exception exception)
-    {
-        for (Exception? current = exception; current != null; current = current.InnerException)
-        {
-            if (current is SqlException sqlException && sqlException.Number == 1205)
-                return true;
-        }
-
-        return false;
+        ServiceExecutionHelpers.ValidateId(id, parameterName);
     }
 
     private sealed record CallbackDecision(

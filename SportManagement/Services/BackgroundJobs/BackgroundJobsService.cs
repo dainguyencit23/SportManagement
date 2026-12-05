@@ -87,7 +87,18 @@ public sealed class BackgroundJobsService : BackgroundService
     private Task<int> RunPaymentExpiryAsync(IServiceScope scope, CancellationToken stoppingToken)
     {
         stoppingToken.ThrowIfCancellationRequested();
-        return scope.ServiceProvider.GetRequiredService<IPaymentService>().ExpirePendingAsync();
+        return ReconcileRecoveryPaymentsAsync(scope);
+    }
+
+    private async Task<int> ReconcileRecoveryPaymentsAsync(IServiceScope scope)
+    {
+        var expired = await scope.ServiceProvider.GetRequiredService<IPaymentService>().ExpirePendingAsync();
+        var options = scope.ServiceProvider.GetRequiredService<IRecoveryOptionService>();
+        var recoveries = scope.ServiceProvider.GetRequiredService<IBookingRecoveryService>();
+        var reconciled = await options.ReconcileRecoveryPaymentsAsync();
+        var recoveryExpired = await recoveries.ExpireOverdueRecoveriesAsync();
+        var refundsRetried = await recoveries.RetryPendingRefundsAsync();
+        return expired + reconciled + recoveryExpired + refundsRetried;
     }
 
     private Task<int> RunRefundReconciliationAsync(IServiceScope scope, CancellationToken stoppingToken)

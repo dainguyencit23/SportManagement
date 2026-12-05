@@ -247,7 +247,7 @@ namespace SportManagement.Repositories.Implements
         }
         public async Task<bool> HasUpcomingConfirmedBookingsAsync(Guid sportCenterId)
         {
-            var now = DateTime.Now;
+            var now = DateTime.UtcNow.AddHours(7);
             var today = DateOnly.FromDateTime(now);
             var nowTime = TimeOnly.FromDateTime(now);
 
@@ -279,13 +279,15 @@ namespace SportManagement.Repositories.Implements
 
             center.Status = SportCenterStatus.Suspended;
 
-            var now = DateTime.Now;
-            var today = DateOnly.FromDateTime(now);
-            var nowTime = TimeOnly.FromDateTime(now);
+            var nowUtc = DateTime.UtcNow;
+            var nowLocal = nowUtc.AddHours(7);
+            var today = DateOnly.FromDateTime(nowLocal);
+            var nowTime = TimeOnly.FromDateTime(nowLocal);
 
             var bookings = await _context.Bookings
                 .Where(b => b.Field != null && b.Field.SportCenterId == id
-                         && b.Status == BookingStatus.Confirmed
+                         && (b.Status == BookingStatus.Confirmed
+                             || b.Status == BookingStatus.RecoveryRequired)
                          && b.BookingDate.HasValue
                          && (b.BookingDate.Value > today
                              || (b.BookingDate.Value == today
@@ -297,20 +299,8 @@ namespace SportManagement.Repositories.Implements
             foreach (var b in bookings)
             {
                 b.Status = BookingStatus.Cancelled;
-                b.CancelledAt = DateTime.UtcNow;
+                b.CancelledAt = nowUtc;
                 b.CancellationReason = reason;
-            }
-
-            var recoveries = await _context.BookingRecoveries
-                 .Where(r => ids.Contains(r.BookingId) &&
-                     (r.Status == BookingRecoveryStatus.Pending ||
-                      r.Status == BookingRecoveryStatus.OptionsAvailable))
-                 .ToListAsync();
-
-            foreach (var r in recoveries)
-            {
-                r.Status = BookingRecoveryStatus.Expired;
-                r.ResolvedAt = DateTime.UtcNow;
             }
 
             await _context.SaveChangesAsync();

@@ -1,6 +1,4 @@
-using System.Data;
 using System.Security.Cryptography;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.DTOs.BookingServices.Responses;
@@ -28,7 +26,9 @@ namespace SportManagement.Services.Implements
         private readonly IBookingExtraService _bookingExtraService;
         private readonly INotificationService _notificationService;
         private readonly IRefundService _refundService;
+        private readonly IRecoveryClosureService _recoveryClosureService;
         private readonly AppDbContext _context;
+        private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<BookingService> _logger;
         private const int MaxCancellationReasonLength = 500;
 
@@ -42,7 +42,9 @@ namespace SportManagement.Services.Implements
             IBookingExtraService bookingExtraService,
             INotificationService notificationService,
             IRefundService refundService,
+            IRecoveryClosureService recoveryClosureService,
             AppDbContext context,
+            IUnitOfWork unitOfWork,
             ILogger<BookingService> logger)
         {
             _bookingRepo = bookingRepo;
@@ -53,7 +55,9 @@ namespace SportManagement.Services.Implements
             _bookingExtraService = bookingExtraService;
             _notificationService = notificationService;
             _refundService = refundService;
+            _recoveryClosureService = recoveryClosureService;
             _context = context;
+            _unitOfWork = unitOfWork;
             _logger = logger;
         }
 
@@ -355,7 +359,7 @@ namespace SportManagement.Services.Implements
                 if (booking.Status != BookingStatus.Confirmed)
                     throw new InvalidOperationException("Only Confirmed bookings can be marked as NoShow.");
 
-                // ASSUMPTION: server-local time as everywhere else.
+                // Booking slot times are interpreted in the configured business time zone.
                 if (!HasFirstSlotStarted(booking))
                     throw new InvalidOperationException("A booking can only be marked as NoShow after its first slot has started.");
 
@@ -388,7 +392,7 @@ namespace SportManagement.Services.Implements
 
             while (batchCount < maximumBatches)
             {
-                var now = DateTime.Now;
+                var now = DateTime.UtcNow.AddHours(7);
                 var candidateIds = await _context.Bookings
                     .AsNoTracking()
                     .Where(booking => booking.Status == BookingStatus.Pending
@@ -446,10 +450,10 @@ namespace SportManagement.Services.Implements
                                 return false;
                             }
 
-                            if (firstSlotStart >= DateTime.Now)
+                            if (firstSlotStart >= DateTime.UtcNow.AddHours(7))
                                 return false;
 
-                            // ASSUMPTION: duplicated from RefundService.GetNetPaidAsync because BookingService must not call IRefundService inside a transaction; keep in sync (D13).
+                            // Keep this calculation aligned with RefundService.CalculateNetPaidAsync; refund handling stays outside this transaction.
                             var successfulPayments = await _context.Payments
                                 .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
                                 .Select(payment => payment.Amount)
@@ -514,8 +518,8 @@ namespace SportManagement.Services.Implements
             var quote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
             string? reason = null;
 
-            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
-                reason = "Only Pending or Confirmed bookings can be cancelled.";
+            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed or BookingStatus.RecoveryRequired))
+                reason = "Only Pending, Confirmed, or RecoveryRequired bookings can be cancelled.";
             else if (HasFirstSlotStarted(booking))
                 reason = "The booking cannot be cancelled after its first slot has started.";
             else if (quote.NetPaid > 0m && !quote.IsSupported)
@@ -562,6 +566,7 @@ namespace SportManagement.Services.Implements
             if (booking.Status == BookingStatus.Cancelled)
             {
                 EnsureMatchingCancellationPrefix(booking, prefix);
+                await _recoveryClosureService.CloseForBookingAsync(bookingId);
                 await RetryRefundIfNeededAsync(booking, requesterId, cancellationKind);
                 return await GetBookingDetailAsync(bookingId);
             }
@@ -592,7 +597,7 @@ namespace SportManagement.Services.Implements
                     EnsureFirstSlotHasNotStarted(currentBooking);
                 // TEAM-DECISION: D35 represents rejection as Cancelled because BookingStatus has no Rejected value.
                 currentBooking.Status = BookingStatus.Cancelled;
-                currentBooking.CancelledAt = DateTime.Now;
+                currentBooking.CancelledAt = DateTime.UtcNow;
                 currentBooking.CancellationReason = storedReason;
                 await _bookingRepo.UpdateAsync(currentBooking);
                 return true;
@@ -600,6 +605,8 @@ namespace SportManagement.Services.Implements
 
             if (transitioned)
             {
+                await _recoveryClosureService.CloseForBookingAsync(bookingId);
+
                 // TEAM-DECISION: D35 uses the existing player-facing cancellation notification for owner rejection.
                 Func<Task> notification = cancellationKind == CancellationKind.Player
                     ? () => _notificationService.NotifyOwnerBookingCancelledAsync(bookingId)
@@ -743,19 +750,19 @@ namespace SportManagement.Services.Implements
                 return;
             }
 
-            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
-                throw new InvalidOperationException("Only Pending or Confirmed bookings can be cancelled.");
+            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed or BookingStatus.RecoveryRequired))
+                throw new InvalidOperationException("Only Pending, Confirmed, or RecoveryRequired bookings can be cancelled.");
         }
 
-        private static void EnsureFirstSlotHasNotStarted(Bookings booking)
+        private void EnsureFirstSlotHasNotStarted(Bookings booking)
         {
             if (HasFirstSlotStarted(booking))
                 throw new InvalidOperationException("The booking cannot be cancelled after its first slot has started.");
         }
 
-        private static bool HasFirstSlotStarted(Bookings booking)
+        private bool HasFirstSlotStarted(Bookings booking)
         {
-            return DateTime.Now >= GetBookingStartTime(booking);
+            return DateTime.UtcNow.AddHours(7) >= GetBookingStartTime(booking);
         }
 
         private static DateTime GetBookingStartTime(Bookings booking)
@@ -798,7 +805,20 @@ namespace SportManagement.Services.Implements
 
         private static void EnsureMatchingCancellationPrefix(Bookings booking, string expectedPrefix)
         {
-            var knownPrefixes = new[] { "[Player] ", "[Owner] ", "[Reject] " };
+            if (booking.CancellationReason?.StartsWith(
+                    RecoveryRules.RecoveryCancellationPrefix,
+                    StringComparison.Ordinal) == true)
+            {
+                throw new InvalidOperationException(
+                    "Recovery-cancelled bookings must use recovery refund reconciliation.");
+            }
+
+            var knownPrefixes = new[]
+            {
+                "[Player] ",
+                "[Owner] ",
+                "[Reject] "
+            };
             if (booking.CancellationReason is null
                 || !knownPrefixes.Any(prefix => booking.CancellationReason.StartsWith(prefix, StringComparison.Ordinal)))
                 throw new InvalidOperationException("The booking is already cancelled and has no recognized cancellation prefix; a refund retry is not allowed.");
@@ -810,7 +830,13 @@ namespace SportManagement.Services.Implements
         {
             if (reason is null)
                 return null;
-            foreach (var prefix in new[] { "[Player] ", "[Owner] ", "[Reject] " })
+            foreach (var prefix in new[]
+                     {
+                         "[Player] ",
+                         "[Owner] ",
+                         "[Reject] ",
+                         RecoveryRules.RecoveryCancellationPrefix
+                     })
             {
                 if (reason.StartsWith(prefix, StringComparison.Ordinal))
                     return reason[prefix.Length..];
@@ -833,55 +859,17 @@ namespace SportManagement.Services.Implements
             Rejection
         }
 
-        private async Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation)
-        {
-            await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
-            try
-            {
-                var result = await operation();
-                await transaction.CommitAsync();
-                return result;
-            }
-            catch (Exception exception)
-            {
-                try
-                {
-                    await transaction.RollbackAsync();
-                }
-                catch (Exception rollbackException)
-                {
-                    _logger.LogError(rollbackException, "Rollback failed while handling a booking operation failure.");
-                }
+        private Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation) =>
+            ServiceExecutionHelpers.ExecuteSerializableTransactionAsync(
+                _unitOfWork, operation, "booking");
 
-                if (ContainsSqlServerDeadlock(exception))
-                    throw new ConcurrencyConflictException(
-                        "The booking operation conflicted with another database transaction. Please retry the request.",
-                        exception);
+        private Task ExecuteSerializableTransactionAsync(Func<Task> operation) =>
+            ServiceExecutionHelpers.ExecuteSerializableTransactionAsync(
+                _unitOfWork, operation, "booking");
 
-                throw;
-            }
-        }
-
-        private async Task ExecuteSerializableTransactionAsync(Func<Task> operation)
-        {
-            await ExecuteSerializableTransactionAsync(async () =>
-            {
-                await operation();
-                return true;
-            });
-        }
-
-        private async Task NotifySafelyAsync(Func<Task> notification, string eventName, Guid bookingId)
-        {
-            try
-            {
-                await notification();
-            }
-            catch (Exception exception)
-            {
-                _logger.LogError(exception, "Failed to send the {EventName} notification for booking {BookingId}.", eventName, bookingId);
-            }
-        }
+        private Task NotifySafelyAsync(Func<Task> notification, string eventName, Guid bookingId) =>
+            ServiceExecutionHelpers.TrySendNotificationAsync(
+                _logger, notification, eventName, "booking", bookingId, LogLevel.Error);
 
         private async Task<BookingDetailDto> GetBookingDetailAsync(Guid bookingId)
         {
@@ -893,14 +881,14 @@ namespace SportManagement.Services.Implements
         private static void EnsurePlayerOwnsBooking(Bookings booking, Guid userId)
         {
             if (booking.UserId != userId)
-                throw new InvalidOperationException("Only the booking's player can perform this operation.");
+                throw new UnauthorizedAccessException("Only the booking's player can perform this operation.");
         }
 
         private static void EnsureOwnerAuthorization(Bookings booking, Guid ownerId)
         {
             ValidateId(ownerId, nameof(ownerId));
             if (booking.Field?.SportCenter?.OwnerId != ownerId)
-                throw new InvalidOperationException("Only the sport-center owner can perform this operation.");
+                throw new UnauthorizedAccessException("Only the sport-center owner can perform this operation.");
         }
 
         private static void EnsurePending(Bookings booking)
@@ -909,17 +897,15 @@ namespace SportManagement.Services.Implements
                 throw new InvalidOperationException("Only Pending bookings can be updated.");
         }
 
-        private static void EnsureBookingHasEnded(Bookings booking)
+        private void EnsureBookingHasEnded(Bookings booking)
         {
-            // ASSUMPTION: Server-local time matches the sport center's time zone, as assumed by AvailabilityService.
-            if (DateTime.Now <= GetBookingEndTime(booking))
+            if (DateTime.UtcNow.AddHours(7) <= GetBookingEndTime(booking))
                 throw new InvalidOperationException("The booking cannot be completed until its last slot has ended.");
         }
 
-        private static void EnsureBookingHasNotEnded(Bookings booking)
+        private void EnsureBookingHasNotEnded(Bookings booking)
         {
-            // ASSUMPTION: Server-local time matches the sport center's time zone, as assumed by AvailabilityService.
-            if (DateTime.Now > GetBookingEndTime(booking))
+            if (DateTime.UtcNow.AddHours(7) > GetBookingEndTime(booking))
                 throw new InvalidOperationException("The booking's last slot has already ended.");
         }
 
@@ -973,21 +959,9 @@ namespace SportManagement.Services.Implements
                 .ToList();
         }
 
-        private static bool ContainsSqlServerDeadlock(Exception exception)
-        {
-            for (Exception? current = exception; current != null; current = current.InnerException)
-            {
-                if (current is SqlException sqlException && sqlException.Number == 1205)
-                    return true;
-            }
-
-            return false;
-        }
-
         private static void ValidateId(Guid id, string parameterName)
         {
-            if (id == Guid.Empty)
-                throw new ArgumentException("ID must not be empty.", parameterName);
+            ServiceExecutionHelpers.ValidateId(id, parameterName, "ID must not be empty.");
         }
 
         private static BookingResponseDto MapToResponseDto(Bookings booking)
