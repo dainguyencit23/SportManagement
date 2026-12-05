@@ -805,12 +805,19 @@ namespace SportManagement.Services.Implements
 
         private static void EnsureMatchingCancellationPrefix(Bookings booking, string expectedPrefix)
         {
+            if (booking.CancellationReason?.StartsWith(
+                    RecoveryRules.RecoveryCancellationPrefix,
+                    StringComparison.Ordinal) == true)
+            {
+                throw new InvalidOperationException(
+                    "Recovery-cancelled bookings must use recovery refund reconciliation.");
+            }
+
             var knownPrefixes = new[]
             {
                 "[Player] ",
                 "[Owner] ",
-                "[Reject] ",
-                RecoveryRules.RecoveryCancellationPrefix
+                "[Reject] "
             };
             if (booking.CancellationReason is null
                 || !knownPrefixes.Any(prefix => booking.CancellationReason.StartsWith(prefix, StringComparison.Ordinal)))

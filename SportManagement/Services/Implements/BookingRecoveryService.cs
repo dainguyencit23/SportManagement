@@ -202,15 +202,12 @@ namespace SportManagement.Services.Implements
             }
 
             var message = created.BookingCancelled
-                ? created.RefundCompleted == true
-                    ? "No replacement field is available. The booking was cancelled and its refund was completed."
-                    : "No replacement field is available. The booking was cancelled, but its refund has not completed."
-                : created.NotificationFailed
-                    ? "Replacement options were created, but the notification to the player failed and must be resent."
-                    : "Replacement options were created and sent to the player.";
-
-            if (created.BookingCancelled && created.NotificationFailed)
-                message += " The player notification also failed and must be resent.";
+            ? created.RefundCompleted == true
+                ? "No replacement field is available. The booking was cancelled and its refund was completed."
+                : "No replacement field is available. The booking was cancelled, but its refund has not completed."
+            : created.NotificationFailed
+                ? "Replacement options were created, but the notification to the player failed."
+                : "Replacement options were created and sent to the player.";
 
             return new RecoveryResultDto
             {
@@ -292,9 +289,6 @@ namespace SportManagement.Services.Implements
                     var idempotencyKey = $"recovery-cheaper:{recovery.Id}:{option.Id}";
                     try
                     {
-                        if (await _refundService.HasRecoveryRefundAsync(idempotencyKey))
-                            continue;
-
                         var netPaid = await _refundService.GetNetPaidAsync(recovery.BookingId);
                         var amount = Math.Min(-option.PriceDifference, Math.Max(0m, netPaid));
                         if (amount <= 0m)
