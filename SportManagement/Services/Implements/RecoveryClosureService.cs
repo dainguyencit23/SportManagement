@@ -105,7 +105,8 @@ namespace SportManagement.Services.Implements
                         {
                             BookingRecoveryStatus.Pending,
                             BookingRecoveryStatus.OptionsAvailable,
-                            BookingRecoveryStatus.AwaitingUserConfirmation
+                            BookingRecoveryStatus.AwaitingUserConfirmation,
+                            BookingRecoveryStatus.Failed
                         },
                         BookingRecoveryStatus.Rejected,
                         DateTime.UtcNow))
