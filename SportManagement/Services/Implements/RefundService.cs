@@ -377,8 +377,21 @@ public sealed class RefundService : IRefundService
     }
 
     /// <inheritdoc />
-    public async Task<PagedResultDto<PendingRefundRequestDto>> GetPendingByOwnerAsync(
+    public Task<PagedResultDto<PendingRefundRequestDto>> GetPendingByOwnerAsync(
         Guid ownerId,
+        PaginationParams pagination)
+        => GetByOwnerAndStatusAsync(ownerId, RefundStatus.Pending, pagination);
+
+    // ADDED: Failed refunds use the same owner query, so the owner can find and retry them.
+    /// <inheritdoc />
+    public Task<PagedResultDto<PendingRefundRequestDto>> GetFailedByOwnerAsync(
+        Guid ownerId,
+        PaginationParams pagination)
+        => GetByOwnerAndStatusAsync(ownerId, RefundStatus.Failed, pagination);
+
+    private async Task<PagedResultDto<PendingRefundRequestDto>> GetByOwnerAndStatusAsync(
+        Guid ownerId,
+        RefundStatus status,
         PaginationParams pagination)
     {
         ValidateId(ownerId, nameof(ownerId));
@@ -386,7 +399,7 @@ public sealed class RefundService : IRefundService
 
         var query = _context.Refunds
             .AsNoTracking()
-            .Where(item => item.Status == RefundStatus.Pending
+            .Where(item => item.Status == status
                 && item.Payment != null
                 && item.Payment.Booking != null
                 && item.Payment.Booking.Field != null
@@ -413,7 +426,9 @@ public sealed class RefundService : IRefundService
             Reason = GetDisplayReason(refund.Reason),
             CreatedAt = refund.CreatedAt,
             PlayerName = refund.Payment?.Booking?.User?.Name,
-            BookingDate = refund.Payment?.Booking?.BookingDate
+            BookingDate = refund.Payment?.Booking?.BookingDate,
+            Status = refund.Status,
+            GatewayResponseCode = refund.GatewayResponseCode
         }).ToList();
 
         return new PagedResultDto<PendingRefundRequestDto>(items, totalCount, pagination.PageNumber, pagination.PageSize);

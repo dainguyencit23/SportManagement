@@ -44,6 +44,13 @@ public sealed class RefundsController : ControllerBase
     public async Task<ActionResult<PagedResultDto<PendingRefundRequestDto>>> GetPending([FromQuery] PaginationParams pagination)
         => Ok(await _refundService.GetPendingByOwnerAsync(User.GetUserId(), pagination));
 
+    // ADDED: Failed refunds for the owner's retry list.
+    /// <summary>Lists failed refunds of the signed-in owner's sport centers (Owner).</summary>
+    [Authorize(Roles = "Owner")]
+    [HttpGet("failed")]
+    public async Task<ActionResult<PagedResultDto<PendingRefundRequestDto>>> GetFailed([FromQuery] PaginationParams pagination)
+        => Ok(await _refundService.GetFailedByOwnerAsync(User.GetUserId(), pagination));
+
     /// <summary>Approves a Pending refund and sends it to the gateway (Owner).</summary>
     [Authorize(Roles = "Owner")]
     [HttpPost("{id:guid}/approve")]

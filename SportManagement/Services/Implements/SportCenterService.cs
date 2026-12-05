@@ -258,6 +258,7 @@ namespace SportManagement.Services.Implements
             return new SportCenterResponseDto
             {
                 Id = item.Center.Id,
+                OwnerId = item.Center.OwnerId,
                 CenterName = item.Center.CenterName,
                 Address = item.Center.Address,
                 Description = item.Center.Description,
@@ -274,6 +275,7 @@ namespace SportManagement.Services.Implements
             return new SportCenterResponseDto
             {
                 Id = c.Id,
+                OwnerId = c.OwnerId,
                 CenterName = c.CenterName,
                 Address = c.Address,
                 Description = c.Description,

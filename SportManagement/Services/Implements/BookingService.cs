@@ -939,6 +939,113 @@ namespace SportManagement.Services.Implements
         }
 
         // TEAM-DECISION: D19 check-in code is generated in the application at booking creation; uniqueness is not required because validation always uses bookingId together with the code.
+        /// <inheritdoc />
+        public async Task<PagedResultDto<OwnerBookingRowDto>> GetByOwnerAsync(Guid ownerId, OwnerBookingQueryDto query)
+        {
+            ValidateId(ownerId, nameof(ownerId));
+            ArgumentNullException.ThrowIfNull(query);
+
+            return await PageBookingRowsAsync(OwnerBookingsQuery(ownerId), query);
+        }
+
+        /// <inheritdoc />
+        public async Task<PagedResultDto<OwnerBookingRowDto>> GetForAdminAsync(OwnerBookingQueryDto query)
+        {
+            ArgumentNullException.ThrowIfNull(query);
+            return await PageBookingRowsAsync(BookingRowsQuery(), query);
+        }
+
+        /// <summary>Applies the list filters, newest booking date first, and maps one page of rows.</summary>
+        private static async Task<PagedResultDto<OwnerBookingRowDto>> PageBookingRowsAsync(IQueryable<Bookings> bookings, OwnerBookingQueryDto query)
+        {
+            if (query.SportCenterId.HasValue)
+                bookings = bookings.Where(b => b.Field!.SportCenterId == query.SportCenterId.Value);
+            if (query.FieldId.HasValue)
+                bookings = bookings.Where(b => b.FieldId == query.FieldId.Value);
+            if (query.Date.HasValue)
+                bookings = bookings.Where(b => b.BookingDate == query.Date.Value);
+            if (query.Status.HasValue)
+                bookings = bookings.Where(b => b.Status == query.Status.Value);
+
+            var totalCount = await bookings.CountAsync();
+            var items = await bookings
+                .OrderByDescending(b => b.BookingDate)
+                .ThenBy(b => b.BookingSlots.Min(bs => bs.Slot!.StartTime))
+                .ThenBy(b => b.Id)
+                .Skip((query.PageNumber - 1) * query.PageSize)
+                .Take(query.PageSize)
+                .ToListAsync();
+
+            return new PagedResultDto<OwnerBookingRowDto>(
+                items.Select(MapToOwnerRowDto).ToList(), totalCount, query.PageNumber, query.PageSize);
+        }
+
+        /// <inheritdoc />
+        public async Task<OwnerBookingRowDto> GetByCheckInCodeAsync(Guid ownerId, string checkInCode)
+        {
+            ValidateId(ownerId, nameof(ownerId));
+            ArgumentException.ThrowIfNullOrWhiteSpace(checkInCode);
+
+            // RULE: Codes are generated in upper case without spaces, so typed input is normalized the same way.
+            var code = checkInCode.Trim().Replace(" ", string.Empty).ToUpperInvariant();
+
+            // ASSUMPTION: Codes are random and not unique; the newest booking wins if two share one.
+            var booking = await OwnerBookingsQuery(ownerId)
+                .Where(b => b.CheckInCode == code)
+                .OrderByDescending(b => b.CreatedAt)
+                .FirstOrDefaultAsync()
+                ?? throw new KeyNotFoundException("No booking of your sport centers has this check-in code.");
+
+            return MapToOwnerRowDto(booking);
+        }
+
+        private IQueryable<Bookings> OwnerBookingsQuery(Guid ownerId)
+        {
+            return BookingRowsQuery().Where(b => b.Field!.SportCenter!.OwnerId == ownerId);
+        }
+
+        /// <summary>Bookings with the field, center, player and slots needed for list rows.</summary>
+        private IQueryable<Bookings> BookingRowsQuery()
+        {
+            return _context.Bookings
+                .AsNoTracking()
+                .Include(b => b.Field).ThenInclude(f => f!.SportCenter)
+                .Include(b => b.User)
+                .Include(b => b.BookingSlots).ThenInclude(bs => bs.Slot)
+                .Where(b => b.Field != null && b.Field.SportCenter != null);
+        }
+
+        private static OwnerBookingRowDto MapToOwnerRowDto(Bookings booking)
+        {
+            return new OwnerBookingRowDto
+            {
+                Id = booking.Id,
+                BookingDate = booking.BookingDate,
+                Status = booking.Status,
+                TotalPrice = booking.TotalPrice,
+                CreatedAt = booking.CreatedAt,
+                FieldId = booking.FieldId,
+                FieldName = booking.Field?.FieldName ?? string.Empty,
+                FieldType = booking.Field?.FieldType ?? string.Empty,
+                SportCenterId = booking.Field?.SportCenterId ?? Guid.Empty,
+                SportCenterName = booking.Field?.SportCenter?.CenterName ?? string.Empty,
+                PlayerId = booking.UserId,
+                PlayerName = booking.User?.Name,
+                PlayerPhone = booking.User?.PhoneNumber,
+                BookingSlots = booking.BookingSlots
+                    .OrderBy(bs => bs.Slot?.StartTime)
+                    .Select(bs => new BookingSlotDto
+                    {
+                        Id = bs.Id,
+                        BookingId = bs.BookingId,
+                        SlotId = bs.SlotId,
+                        StartTime = bs.Slot?.StartTime,
+                        EndTime = bs.Slot?.EndTime
+                    })
+                    .ToList()
+            };
+        }
+
         private static string GenerateCheckInCode()
         {
             const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";

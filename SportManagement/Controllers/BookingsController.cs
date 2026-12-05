@@ -72,6 +72,25 @@ public sealed class BookingsController : ControllerBase
 
     // owner
 
+    // ADDED: Owner booking list and check-in code lookup for the owner portal.
+    /// <summary>Lists bookings of the signed-in owner's sport centers (Owner).</summary>
+    [Authorize(Roles = "Owner")]
+    [HttpGet("owner")]
+    public async Task<ActionResult<PagedResultDto<OwnerBookingRowDto>>> GetForOwner([FromQuery] OwnerBookingQueryDto query)
+        => Ok(await _bookingService.GetByOwnerAsync(User.GetUserId(), query));
+
+    /// <summary>Lists bookings of all sport centers with player, field and slot details (Admin).</summary>
+    [Authorize(Roles = "Admin")]
+    [HttpGet("admin")]
+    public async Task<ActionResult<PagedResultDto<OwnerBookingRowDto>>> GetForAdmin([FromQuery] OwnerBookingQueryDto query)
+        => Ok(await _bookingService.GetForAdminAsync(query));
+
+    /// <summary>Finds a booking of the signed-in owner's sport centers by its check-in code (Owner).</summary>
+    [Authorize(Roles = "Owner")]
+    [HttpGet("owner/by-code/{code}")]
+    public async Task<ActionResult<OwnerBookingRowDto>> GetForOwnerByCode(string code)
+        => Ok(await _bookingService.GetByCheckInCodeAsync(User.GetUserId(), code));
+
     /// <summary>Confirms a Pending booking (Owner).</summary>
     [Authorize(Roles = "Owner")]
     [HttpPost("{id:guid}/confirm")]

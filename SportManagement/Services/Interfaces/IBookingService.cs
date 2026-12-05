@@ -97,5 +97,23 @@ namespace SportManagement.Services.Interfaces
         /// <param name="reason">The cancellation reason.</param>
         /// <returns>The cancelled booking details.</returns>
         Task<BookingDetailDto> CancelByOwnerAsync(Guid bookingId, Guid ownerId, string reason);
+
+        // ADDED: Owner booking list and check-in lookup.
+        /// <summary>Lists bookings of the owner's sport centers, filtered by center, field, date, and status.</summary>
+        /// <param name="ownerId">The sport-center owner's identifier.</param>
+        /// <param name="query">The optional filters and the page.</param>
+        /// <returns>A page of bookings, newest booking date first and earliest slot first within a day.</returns>
+        Task<PagedResultDto<OwnerBookingRowDto>> GetByOwnerAsync(Guid ownerId, OwnerBookingQueryDto query);
+
+        /// <summary>Lists bookings of every sport center, with the same filters as the owner list (Admin).</summary>
+        /// <param name="query">The optional filters and the page.</param>
+        /// <returns>A page of bookings, newest booking date first and earliest slot first within a day.</returns>
+        Task<PagedResultDto<OwnerBookingRowDto>> GetForAdminAsync(OwnerBookingQueryDto query);
+
+        /// <summary>Finds the owner's booking that has the given check-in code.</summary>
+        /// <param name="ownerId">The sport-center owner's identifier.</param>
+        /// <param name="checkInCode">The code the player shows; case and spaces are ignored.</param>
+        /// <returns>The matching booking.</returns>
+        Task<OwnerBookingRowDto> GetByCheckInCodeAsync(Guid ownerId, string checkInCode);
     }
 }

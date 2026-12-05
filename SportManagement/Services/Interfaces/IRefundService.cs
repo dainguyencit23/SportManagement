@@ -39,6 +39,12 @@ public interface IRefundService
     /// <returns>A page of pending requests.</returns>
     Task<PagedResultDto<PendingRefundRequestDto>> GetPendingByOwnerAsync(Guid ownerId, PaginationParams pagination);
 
+    /// <summary>Returns a page of failed refunds for an owner, so they can be retried.</summary>
+    /// <param name="ownerId">The sport center owner identifier.</param>
+    /// <param name="pagination">The page number and page size.</param>
+    /// <returns>A page of failed refunds.</returns>
+    Task<PagedResultDto<PendingRefundRequestDto>> GetFailedByOwnerAsync(Guid ownerId, PaginationParams pagination);
+
     /// <summary>Calculates a booking's successful payments less all non-rejected refunds.</summary>
     /// <param name="bookingId">The booking identifier.</param>
     /// <returns>The booking's net paid amount.</returns>
