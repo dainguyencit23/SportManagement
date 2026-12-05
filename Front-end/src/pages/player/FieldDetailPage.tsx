@@ -1,17 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { fieldsApi, sportCentersApi } from '../../api/endpoints';
+import { fieldsApi, holdSlotsApi, sportCentersApi } from '../../api/endpoints';
+import { useAuth } from '../../auth/AuthContext';
 import type { AvailableSlot, FieldResponse } from '../../api/types';
 import ContextHeader from '../../components/ContextHeader';
 import Icon from '../../components/Icon';
 import { Card, ErrorState, Skeleton } from '../../components/States';
-import { formatMoney, formatTimeRange, isPastSlot, todayIso } from '../../lib/format';
+import { formatMoney, formatTime, formatTimeRange, isPastSlot, todayIso } from '../../lib/format';
 
 /** Stitch screen "field_detail": pick one or more free hourly slots on a date. */
 export default function FieldDetailPage() {
   const { id = '' } = useParams();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
+  const { isSignedIn } = useAuth();
   const date = searchParams.get('date') || todayIso();
 
   const [field, setField] = useState<FieldResponse | null>(null);
@@ -23,6 +25,9 @@ export default function FieldDetailPage() {
   });
   const [error, setError] = useState<string | null>(null);
   const [slotError, setSlotError] = useState<string | null>(null);
+  const [holdError, setHoldError] = useState<string | null>(null);
+  const [holding, setHolding] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -55,7 +60,7 @@ export default function FieldDetailPage() {
         if (e.name !== 'AbortError') setSlotError(e.message);
       });
     return () => controller.abort();
-  }, [id, date]);
+  }, [id, date, reloadKey]);
 
   const total = useMemo(() => (field ? field.pricePerSlot * selected.length : 0), [field, selected]);
 
@@ -70,9 +75,24 @@ export default function FieldDetailPage() {
     setSearchParams(next, { replace: true });
   }
 
-  function continueBooking() {
-    const params = new URLSearchParams({ fieldId: id, date, slots: selected.join(',') });
-    navigate(`/booking/new?${params.toString()}`);
+  async function continueBooking() {
+    if (!isSignedIn) {
+      const back = `/fields/${id}?date=${date}${selected.length === 1 ? `&slot=${selected[0]}` : ''}`;
+      navigate(`/sign-in?redirect=${encodeURIComponent(back)}`);
+      return;
+    }
+    setHolding(true);
+    setHoldError(null);
+    try {
+      // Hold the slots for 15 minutes (HoldSlot:DurationMinutes) while the player adds services.
+      const hold = await holdSlotsApi.create(id, date, selected);
+      navigate(`/booking/hold/${hold.holdSlotId}`);
+    } catch (e) {
+      setHoldError((e as Error).message);
+      setReloadKey((k) => k + 1);
+    } finally {
+      setHolding(false);
+    }
   }
 
   return (
@@ -138,7 +158,7 @@ export default function FieldDetailPage() {
           {slotError && <ErrorState message={slotError} />}
           {!slotError && !slots && [0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-14" />)}
 
-          <div className="flex flex-col gap-gutter-sm">
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-gutter-sm">
             {slots?.map((slot) =>
               slot.isAvailable ? (
                 <SlotButton
@@ -151,15 +171,12 @@ export default function FieldDetailPage() {
               ) : (
                 <div
                   key={slot.slotId}
-                  className="w-full rounded-md border border-light-surface-variant bg-light-surface-container-low p-gutter-md flex items-center justify-between"
+                  className="rounded border border-light-outline-variant bg-light-surface-container-low p-gutter-md flex flex-col items-start gap-1 bg-[repeating-linear-gradient(-45deg,transparent,transparent_6px,rgba(21,24,29,0.08)_6px,rgba(21,24,29,0.08)_12px)]"
                 >
-                  <div className="flex items-center gap-gutter-md">
-                    <span className="w-5 h-5 rounded bg-light-surface-container" />
-                    <span className="font-label text-label-lg text-light-on-surface-variant tabular-nums line-through">
-                      {formatTimeRange(slot.startTime, slot.endTime)}
-                    </span>
-                  </div>
-                  <span className="px-2.5 py-0.5 rounded-full bg-status-gray-bg text-status-gray-text font-label text-label-sm">
+                  <span className="font-display text-headline-lg text-light-on-surface tabular-nums line-through">{formatTime(slot.startTime)}</span>
+                  <span className="font-body text-body-sm text-light-on-surface tabular-nums">{formatTimeRange(slot.startTime, slot.endTime)}</span>
+                  <span className="mt-1 inline-flex items-center gap-1 font-label text-label-sm text-light-on-surface">
+                    <span className="w-2 h-2 rounded-full bg-light-outline" aria-hidden="true" />
                     {isPastSlot(date, slot.startTime) ? 'Past' : 'Booked'}
                   </span>
                 </div>
@@ -170,6 +187,11 @@ export default function FieldDetailPage() {
       </main>
 
       <footer className="fixed bottom-0 inset-x-0 z-30 bg-light-surface-container-lowest border-t border-light-surface-variant shadow-sm">
+        {holdError && (
+          <p role="alert" className="max-w-3xl mx-auto px-page-margin pt-2 font-body text-body-sm text-light-error">
+            {holdError}
+          </p>
+        )}
         <div className="max-w-3xl mx-auto px-page-margin py-3 flex items-center justify-between gap-gutter-md">
           <div>
             <div className="font-label text-label-md text-light-on-surface-variant tabular-nums">
@@ -179,11 +201,11 @@ export default function FieldDetailPage() {
           </div>
           <button
             type="button"
-            disabled={selected.length === 0}
+            disabled={selected.length === 0 || holding}
             onClick={continueBooking}
             className="inline-flex items-center justify-center px-gutter-xl py-3 rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:opacity-95 transition-colors duration-state-change disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            Continue booking
+            {holding ? 'Holding slots…' : 'Continue booking'}
           </button>
         </div>
       </footer>
@@ -202,41 +224,30 @@ function SlotButton({
   selected: boolean;
   onToggle: () => void;
 }) {
+  // Scoreboard-style slot: large condensed hour, range below, price and state at the bottom.
   return (
     <button
       type="button"
       aria-pressed={selected}
       onClick={onToggle}
-      className={`w-full rounded-md p-gutter-md flex items-center justify-between transition-colors duration-state-change ${
+      className={`rounded border p-gutter-md flex flex-col items-start gap-1 text-left transition-colors duration-state-change ${
         selected
-          ? 'border-2 border-light-primary bg-light-primary-container'
-          : 'border border-light-outline-variant bg-light-surface-container-lowest hover:border-light-primary'
+          ? 'border-light-primary bg-light-primary text-light-on-primary'
+          : 'border-light-outline-variant bg-light-surface-container-lowest hover:border-light-primary'
       }`}
     >
-      <div className="flex items-center gap-gutter-md">
-        <span
-          className={`w-5 h-5 rounded flex items-center justify-center text-light-on-primary ${
-            selected ? 'bg-light-primary' : 'border border-light-outline-variant'
-          }`}
-        >
-          {selected && <Icon name="check" className="text-body-sm" />}
+      <span className="w-full flex items-center justify-between">
+        <span className={`font-display text-headline-lg tabular-nums ${selected ? 'text-light-on-primary' : 'text-light-on-surface'}`}>
+          {formatTime(slot.startTime)}
         </span>
-        <span className={`font-label text-label-lg tabular-nums ${selected ? 'text-light-on-primary-container' : 'text-light-on-surface'}`}>
-          {formatTimeRange(slot.startTime, slot.endTime)}
-        </span>
-      </div>
-      <div className="flex items-center gap-gutter-sm">
-        <span className={`tabular-nums ${selected ? 'font-label text-label-md text-light-on-primary-container' : 'font-body text-body-md text-light-on-surface-variant'}`}>
-          {formatMoney(price)}
-        </span>
-        <span
-          className={`px-2.5 py-0.5 rounded-full font-label text-label-sm ${
-            selected ? 'bg-light-primary text-light-on-primary' : 'bg-status-green-bg text-status-green-text'
-          }`}
-        >
-          {selected ? 'Selected' : 'Free'}
-        </span>
-      </div>
+        {selected && <Icon name="check_circle" className="text-title-md text-light-on-primary" />}
+      </span>
+      <span className={`font-body text-body-sm tabular-nums ${selected ? 'text-light-on-primary' : 'text-light-on-surface-variant'}`}>
+        {formatTimeRange(slot.startTime, slot.endTime)}
+      </span>
+      <span className={`mt-1 font-label text-label-sm tabular-nums ${selected ? 'text-light-on-primary' : 'text-light-primary'}`}>
+        {formatMoney(price)} · {selected ? 'Selected' : 'Free'}
+      </span>
     </button>
   );
 }

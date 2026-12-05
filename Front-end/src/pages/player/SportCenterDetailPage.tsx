@@ -75,7 +75,7 @@ export default function SportCenterDetailPage() {
             <Card className="flex flex-col gap-gutter-md">
               <div className="flex flex-col gap-gutter-xs">
                 <div className="flex items-start justify-between gap-gutter-md">
-                  <h1 className="font-headline text-headline-lg text-light-on-surface text-balance">{center.centerName}</h1>
+                  <h1 className="font-headline text-headline-lg uppercase tracking-wide text-light-on-surface text-balance">{center.centerName}</h1>
                   <a
                     href="#availability"
                     className="shrink-0 inline-flex items-center gap-1.5 px-gutter-md py-2 rounded bg-light-primary text-light-on-primary font-label text-label-md hover:opacity-95"
@@ -243,10 +243,10 @@ function AvailabilityMatrix({ centerId }: { centerId: string }) {
 
       <div className="flex items-center gap-gutter-lg">
         <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
-          <span className="w-3 h-3 rounded-sm bg-status-green-bg border border-light-primary" /> Free
+          <span className="w-3 h-3 rounded-sm bg-light-surface-container-low border border-light-primary" /> Free
         </span>
         <span className="inline-flex items-center gap-1.5 font-label text-label-sm text-light-on-surface-variant">
-          <span className="w-3 h-3 rounded-sm bg-status-gray-bg border border-light-outline-variant" /> Booked
+          <span className="w-3 h-3 rounded-sm border border-light-outline-variant bg-[repeating-linear-gradient(135deg,#EAE7DD,#EAE7DD_3px,#DFDDD5_3px,#DFDDD5_6px)]" /> Booked
         </span>
       </div>
 
@@ -279,12 +279,12 @@ function AvailabilityMatrix({ centerId }: { centerId: string }) {
                         <Link
                           to={`/fields/${row.fieldId}?date=${date}&slot=${slot.slotId}`}
                           aria-label={`Book ${row.fieldName} at ${formatTime(slot.startTime)}`}
-                          className="block px-2 py-1.5 rounded bg-status-green-bg text-status-green-text font-label text-label-sm text-center hover:opacity-80"
+                          className="block px-2 py-1.5 rounded bg-light-surface-container-low border border-light-outline-variant text-light-primary font-label text-label-sm text-center hover:bg-light-primary hover:text-light-on-primary transition-colors"
                         >
                           Free
                         </Link>
                       ) : (
-                        <span className="block px-2 py-1.5 rounded bg-status-gray-bg text-status-gray-text font-label text-label-sm text-center">
+                        <span className="block px-2 py-1.5 rounded border border-light-outline-variant text-light-on-surface-variant font-label text-label-sm text-center bg-[repeating-linear-gradient(135deg,#EAE7DD,#EAE7DD_6px,#DFDDD5_6px,#DFDDD5_12px)]">
                           {isPastSlot(date, slot.startTime) ? 'Past' : 'Full'}
                         </span>
                       )}

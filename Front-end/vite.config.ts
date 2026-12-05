@@ -12,6 +12,8 @@ export default defineConfig({
     proxy: {
       '/api': { target: apiTarget, changeOrigin: true },
       '/hubs': { target: apiTarget, changeOrigin: true, ws: true },
+      // Development-only VNPay mock page served by the API (PaymentGateway:Provider = Mock).
+      '/mock-vnpay': { target: apiTarget, changeOrigin: true },
     },
   },
 });

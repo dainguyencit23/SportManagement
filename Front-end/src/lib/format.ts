@@ -50,3 +50,45 @@ export function isPastSlot(date: string, startTime: string) {
   const now = new Date();
   return h! * 60 + (m ?? 0) <= now.getHours() * 60 + now.getMinutes();
 }
+
+/** "Just now", "5m ago", "2h ago", "Yesterday", "3d ago", then dd/MM/yyyy after a week. */
+export function formatRelative(value: string | null | undefined, now = new Date()) {
+  // Notification times come from the API as UTC without a zone suffix.
+  const date = parseUtc(value);
+  if (!date) return '';
+  const minutes = Math.floor((now.getTime() - date.getTime()) / 60000);
+  if (minutes < 1) return 'Just now';
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return `${days}d ago`;
+  return formatDate(date);
+}
+
+/**
+ * Parses a UTC timestamp from the API. Values read back from SQL Server come without a "Z",
+ * so a missing zone is treated as UTC (use only for fields the backend stores in UTC).
+ */
+export function parseUtc(value: string | null | undefined) {
+  if (!value) return null;
+  const hasZone = /[zZ]|[+-]\d{2}:?\d{2}$/.test(value);
+  const date = new Date(hasZone ? value : `${value}Z`);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+/** "14:32" in local time. */
+export function formatClock(date: Date) {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "05/12/2026 14:18" in local time. */
+export function formatDateTime(date: Date) {
+  return `${formatDate(date)} ${formatClock(date)}`;
+}
+
+/** Short booking reference shown to players, from the booking id: "#SM-1A2B3C4D". */
+export function bookingReference(id: string) {
+  return `#SM-${id.replace(/-/g, '').slice(0, 8).toUpperCase()}`;
+}

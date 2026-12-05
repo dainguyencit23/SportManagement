@@ -4,6 +4,7 @@ import { fieldsApi, sportCentersApi } from '../../api/endpoints';
 import type { FieldResponse, PagedResult, SportCenterResponse } from '../../api/types';
 import CenterImage from '../../components/CenterImage';
 import FavoriteButton from '../../components/FavoriteButton';
+import PitchBand from '../../components/PitchBand';
 import Icon from '../../components/Icon';
 import Pagination from '../../components/Pagination';
 import { EmptyState, ErrorState, Skeleton } from '../../components/States';
@@ -79,11 +80,11 @@ export default function HomePage() {
   }, [result, sport, summaries]);
 
   return (
-    <main className="flex-1 px-page-margin pt-gutter-lg pb-24 flex flex-col gap-gutter-lg">
-      <section className="flex flex-col gap-gutter-md">
+    <main className="flex-1 pb-24 flex flex-col gap-gutter-lg">
+      <PitchBand>
         <div className="flex flex-col gap-gutter-xs">
-          <h1 className="font-headline text-headline-lg text-light-on-surface text-balance">Find a sports center</h1>
-          <p className="font-body text-body-md text-light-on-surface-variant text-pretty">
+          <h1 className="font-display text-display-lg-mobile uppercase tracking-wider text-light-on-primary text-balance">Find a sports center</h1>
+          <p className="font-body text-body-md text-light-on-primary opacity-90 text-pretty">
             Book football pitches, badminton halls, tennis &amp; pickleball courts across Vietnam.
           </p>
         </div>
@@ -91,14 +92,14 @@ export default function HomePage() {
         <label className="flex flex-col gap-1.5 w-full">
           <span className="sr-only">Search centers</span>
           <div className="relative flex items-center">
-            <Icon name="search" className="absolute left-3 text-light-outline text-title-md pointer-events-none" />
+            <Icon name="search" className="absolute left-3 text-light-on-surface-variant text-title-md pointer-events-none" />
             <input
               ref={searchRef}
               type="search"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               placeholder="Search by center name or address..."
-              className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-outline focus:border-light-primary focus:ring-1 focus:ring-light-primary"
+              className="w-full rounded-md border border-light-outline-variant bg-light-surface-container-lowest pl-10 pr-gutter-md py-2.5 font-body text-body-md text-light-on-surface placeholder:text-light-on-surface-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary"
             />
           </div>
         </label>
@@ -109,8 +110,9 @@ export default function HomePage() {
             <SportChip key={item.value} active={sport === item.value} onClick={() => setSport(item.value)} label={item.label} icon={item.icon} />
           ))}
         </div>
-      </section>
+      </PitchBand>
 
+      <div className="px-page-margin flex flex-col gap-gutter-lg">
       {error && <ErrorState message={error} onRetry={() => setReloadKey((k) => k + 1)} />}
 
       {!error && !result && (
@@ -152,6 +154,7 @@ export default function HomePage() {
           <Pagination page={result.pageNumber} totalPages={result.totalPages} onChange={setPage} />
         </>
       )}
+      </div>
     </main>
   );
 }
@@ -172,11 +175,11 @@ function SportChip({ active, onClick, label, icon }: { active: boolean; onClick:
       onClick={onClick}
       className={`shrink-0 inline-flex items-center gap-gutter-xs px-gutter-md py-1.5 rounded-full transition-colors duration-state-change ${
         active
-          ? 'bg-light-primary text-light-on-primary'
+          ? 'bg-light-surface-container-lowest text-light-primary border border-light-surface-container-lowest'
           : 'bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low'
       }`}
     >
-      {icon && <Icon name={icon} className={`text-body-md ${active ? '' : 'text-light-primary'}`} />}
+      {icon && <Icon name={icon} className="text-body-md text-light-primary" />}
       <span className="font-label text-label-md">{label}</span>
     </button>
   );
@@ -200,7 +203,8 @@ function CenterCard({
         <CenterImage src={center.thumbnailUrl} alt={center.centerName} icon={mainSport ? sportIcon(mainSport) : 'stadium'} />
         <FavoriteButton isFavorite={isFavorite} onToggle={onToggleFavorite} className="absolute top-3 right-3" />
         {summary && summary.sports.length > 0 && (
-          <span className="absolute bottom-3 left-3 inline-flex items-center px-2.5 py-0.5 rounded-full bg-status-green-bg text-status-green-text font-label text-label-sm">
+          <span className="absolute bottom-3 left-3 inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant font-label text-label-sm">
+            <span className="w-2 h-2 rounded-full bg-light-primary" aria-hidden="true" />
             {summary.sports.join(' · ')}
           </span>
         )}
@@ -227,7 +231,7 @@ function CenterCard({
             {summary?.minPrice != null ? (
               <>
                 <span className="font-body text-body-sm text-light-on-surface-variant">From </span>
-                <span className="font-title text-title-md text-light-primary tabular-nums">{formatMoney(summary.minPrice)}</span>
+                <span className="font-headline text-headline-md text-light-primary tabular-nums">{formatMoney(summary.minPrice)}</span>
                 <span className="font-body text-body-sm text-light-on-surface-variant"> / slot</span>
               </>
             ) : (

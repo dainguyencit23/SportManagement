@@ -1,6 +1,7 @@
 import type { ProblemDetails } from './types';
 
 const TOKEN_KEY = 'sm.accessToken';
+export const SESSION_EXPIRED_EVENT = 'sm:session-expired';
 
 export function getToken(): string | null {
   try {
@@ -72,7 +73,11 @@ export async function api<T>(
     throw new ApiError(0, 'Cannot reach the server. Make sure the API is running.');
   }
 
-  if (response.status === 401 && token) setToken(null);
+  if (response.status === 401 && token) {
+    // The access token expired or was revoked: drop it and let AuthProvider end the session.
+    setToken(null);
+    window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+  }
 
   const text = await response.text();
   const data = text ? safeJson(text) : undefined;
