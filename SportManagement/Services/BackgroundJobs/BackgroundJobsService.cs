@@ -68,18 +68,7 @@ public sealed class BackgroundJobsService : BackgroundService
     private Task<int> RunPaymentExpiryAsync(IServiceScope scope, CancellationToken stoppingToken)
     {
         stoppingToken.ThrowIfCancellationRequested();
-        return ReconcileRecoveryPaymentsAsync(scope);
-    }
-
-    private async Task<int> ReconcileRecoveryPaymentsAsync(IServiceScope scope)
-    {
-        var expired = await scope.ServiceProvider.GetRequiredService<IPaymentService>().ExpirePendingAsync();
-        var options = scope.ServiceProvider.GetRequiredService<IRecoveryOptionService>();
-        var recoveries = scope.ServiceProvider.GetRequiredService<IBookingRecoveryService>();
-        var reconciled = await options.ReconcileRecoveryPaymentsAsync();
-        var recoveryExpired = await recoveries.ExpireOverdueRecoveriesAsync();
-        var refundsRetried = await recoveries.RetryPendingRefundsAsync();
-        return expired + reconciled + recoveryExpired + refundsRetried;
+        return scope.ServiceProvider.GetRequiredService<IPaymentService>().ExpirePendingAsync();
     }
 
     private Task<int> RunRefundReconciliationAsync(IServiceScope scope, CancellationToken stoppingToken)
@@ -98,7 +87,8 @@ public sealed class BackgroundJobsService : BackgroundService
     {
         stoppingToken.ThrowIfCancellationRequested();
         await scope.ServiceProvider.GetRequiredService<IBookingRecoveryService>().ExpireRecoveriesAsync(AppTime.Now);
-        return 0;
+        // FIXED: Recovery refunds that failed at the gateway are retried here (same idempotency key, so never twice).
+        return await scope.ServiceProvider.GetRequiredService<IRefundService>().RetryRecoveryRefundsAsync(50);
     }
 
     private async Task<int> RunHoldExpiryAsync(IServiceScope scope, CancellationToken stoppingToken)
