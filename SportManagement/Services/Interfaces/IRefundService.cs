@@ -13,6 +13,31 @@ public interface IRefundService
     /// <returns>The created refund and its current status.</returns>
     Task<RefundDetailDto> CreateAsync(Guid? playerId, CreateRefundRequestDto request);
 
+    /// <summary>Creates and processes an exact, idempotent refund trusted recovery workflows require.</summary>
+    /// <param name="bookingId">The booking identifier.</param>
+    /// <param name="amount">The exact amount to refund.</param>
+    /// <param name="reason">The user-facing refund reason.</param>
+    /// <param name="idempotencyKey">A stable key for retrying the same recovery refund.</param>
+    /// <returns>True when all allocated refunds have succeeded.</returns>
+    Task<bool> CreateRecoveryRefundAsync(Guid bookingId, decimal amount, string reason, string idempotencyKey);
+
+    /// <summary>Refunds a specific successful recovery payment with a stable idempotency key.</summary>
+    /// <param name="paymentId">The successful recovery payment identifier.</param>
+    /// <param name="amount">The exact amount to refund.</param>
+    /// <param name="reason">The user-facing refund reason.</param>
+    /// <param name="idempotencyKey">A stable key for retrying the same refund.</param>
+    /// <returns>True when the refund has succeeded.</returns>
+    Task<bool> CreateRecoveryPaymentRefundAsync(
+        Guid paymentId, decimal amount, string reason, string idempotencyKey);
+
+    /// <summary>Retries failed recovery refunds without requiring sport-center owner credentials.</summary>
+    /// <param name="maxCount">The maximum number of refunds to retry.</param>
+    /// <returns>The number of refunds confirmed as succeeded during this retry pass.</returns>
+    Task<int> RetryRecoveryRefundsAsync(int maxCount);
+
+    /// <summary>Checks whether a recovery refund already has a durable row for its idempotency key.</summary>
+    Task<bool> HasRecoveryRefundAsync(string idempotencyKey);
+
     /// <summary>Approves a pending refund for the sport center owner and then processes it.</summary>
     /// <param name="request">The refund and owner identifiers.</param>
     /// <returns>The refund and its current status.</returns>

@@ -159,6 +159,86 @@ namespace SportManagement.Repositories.Implements
                  (b.BookingDate == today && b.BookingSlots.Any(bs => bs.Slot.EndTime > time))));
         }
 
+        public async Task<bool> TryCancelAsync(
+            Guid bookingId, IReadOnlyCollection<BookingStatus> allowedStatuses, string reason, DateTime cancelledAt)
+        {
+            ArgumentNullException.ThrowIfNull(allowedStatuses);
+
+            var allowed = allowedStatuses.ToArray();
+            if (allowed.Length == 0)
+                return false;
+
+            var rows = await _context.Bookings
+                .Where(booking => booking.Id == bookingId && allowed.Contains(booking.Status))
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(booking => booking.Status, BookingStatus.Cancelled)
+                    .SetProperty(booking => booking.CancelledAt, cancelledAt)
+                    .SetProperty(booking => booking.CancellationReason, reason));
+
+            if (rows > 0)
+            {
+                var entry = _context.ChangeTracker.Entries<Bookings>()
+                    .FirstOrDefault(candidate => candidate.Entity.Id == bookingId);
+                if (entry != null)
+                    await entry.ReloadAsync();
+            }
+
+            return rows > 0;
+        }
+
+        public async Task<bool> TryMarkRecoveryRequiredAsync(Guid bookingId)
+        {
+            var rows = await _context.Bookings
+                .Where(booking => booking.Id == bookingId && booking.Status == BookingStatus.Confirmed)
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(booking => booking.Status, BookingStatus.RecoveryRequired));
+
+            if (rows > 0)
+            {
+                var entry = _context.ChangeTracker.Entries<Bookings>()
+                    .FirstOrDefault(candidate => candidate.Entity.Id == bookingId);
+                if (entry != null)
+                    await entry.ReloadAsync();
+            }
+
+            return rows > 0;
+        }
+
+        public async Task<bool> TryMoveToFieldAsync(
+            Guid bookingId, Guid expectedFieldId, Guid newFieldId, decimal priceDifference,
+            IReadOnlyCollection<BookingStatus> allowedStatuses)
+        {
+            ArgumentNullException.ThrowIfNull(allowedStatuses);
+
+            var allowed = allowedStatuses.ToArray();
+            if (allowed.Length == 0)
+                return false;
+
+            var rows = await _context.Bookings
+                .Where(booking =>
+                    booking.Id == bookingId &&
+                    booking.FieldId == expectedFieldId &&
+                    allowed.Contains(booking.Status))
+                .ExecuteUpdateAsync(update => update
+                    .SetProperty(booking => booking.FieldId, newFieldId)
+                    .SetProperty(booking => booking.TotalPrice, booking => booking.TotalPrice + priceDifference)
+                    .SetProperty(
+                        booking => booking.Status,
+                        booking => booking.Status == BookingStatus.RecoveryRequired
+                            ? BookingStatus.Confirmed
+                            : booking.Status));
+
+            if (rows > 0)
+            {
+                var entry = _context.ChangeTracker.Entries<Bookings>()
+                    .FirstOrDefault(candidate => candidate.Entity.Id == bookingId);
+                if (entry != null)
+                    await entry.ReloadAsync();
+            }
+
+            return rows > 0;
+        }
+
         private static void ValidatePagination(int pageNumber, int pageSize)
         {
             if (pageNumber < 1)

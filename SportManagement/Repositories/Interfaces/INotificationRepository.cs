@@ -5,6 +5,7 @@ namespace SportManagement.Repositories.Interfaces
     public interface INotificationRepository
     {
         Task<Notifications?> GetByIdAsync(Guid id);
+        Task<Notifications?> GetLatestByRecoveryAndTypeAsync(Guid recoveryId, int type);
         Task<(IEnumerable<Notifications> Items, int TotalCount, int UnreadCount)> GetByUserIdAsync(
             Guid userId,
             int pageNumber,

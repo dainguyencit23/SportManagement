@@ -18,6 +18,7 @@ namespace SportManagement.Services.Interfaces
         Task RemoveImageAsync(Guid centerId, Guid ownerId, Guid imageId);
         Task<PagedResultDto<SportCenterResponseDto>> SearchForAdminAsync(string? keyword, SportCenterStatus? status, PaginationParams parameters);
         Task<SportCenterResponseDto?> GetByIdForAdminAsync(Guid centerId);
+        Task<IReadOnlyList<Guid>?> SuspendAsync(Guid centerId, Guid adminId, string reason);
         Task ReactivateAsync(Guid centerId, Guid adminId);
     }
 }

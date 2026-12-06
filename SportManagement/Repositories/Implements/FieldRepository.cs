@@ -156,7 +156,9 @@ namespace SportManagement.Repositories.Implements
                          && f.SportCenter!.Status == SportCenterStatus.Active
                          && f.FieldType == fieldType
                          && !f.Bookings.Any(b => b.BookingDate == bookingDate
-                                && (b.Status == BookingStatus.Pending || b.Status == BookingStatus.Confirmed)
+                                && (b.Status == BookingStatus.Pending
+                                    || b.Status == BookingStatus.Confirmed
+                                    || b.Status == BookingStatus.RecoveryRequired)
                                 && b.BookingSlots.Any(bs => slotIds.Contains(bs.SlotId)))
                          && !f.HoldSlots.Any(h => h.BookingDate == bookingDate
                                 && h.Status == HoldSlotStatus.Active

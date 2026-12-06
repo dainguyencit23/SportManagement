@@ -1,5 +1,3 @@
-using System.Data;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SportManagement.Data;
@@ -9,7 +7,7 @@ using SportManagement.DTOs.Payments.Gateway;
 using SportManagement.DTOs.Refunds.Requests;
 using SportManagement.DTOs.Refunds.Responses;
 using SportManagement.Models;
-using SportManagement.Services.Exceptions;
+using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Interfaces;
 using SportManagement.Extensions;
 
@@ -19,6 +17,7 @@ public sealed class RefundService : IRefundService
 {
     private const string ReasonMetadataPrefix = "[RefundMeta:";
     private readonly AppDbContext _context;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IPaymentGateway _paymentGateway;
     private readonly INotificationService _notificationService;
     private readonly ILogger<RefundService> _logger;
@@ -26,6 +25,7 @@ public sealed class RefundService : IRefundService
     public RefundService(AppDbContext context, IPaymentGateway paymentGateway, INotificationService notificationService, IOptions<RefundPolicyOptions> options, ILogger<RefundService> logger)
     {
         _context = context;
+        _unitOfWork = unitOfWork;
         _paymentGateway = paymentGateway;
         _notificationService = notificationService;
         _logger = logger;
@@ -205,8 +205,9 @@ public sealed class RefundService : IRefundService
         });
         if (gatewayStatus.Status == GatewayRefundStatus.Succeeded)
         {
-            await ApplyDefinitiveGatewayResultAsync(refundId, gatewayStatus, RefundStatus.Failed, allowProcessing: true);
-            return await GetRefundDetailOrThrowAsync(refundId);
+            await ApplyDefinitiveGatewayResultAsync(
+                refundId, gatewayStatus, RefundStatus.Failed, allowProcessing: true);
+            return;
         }
         if (gatewayStatus.Status == GatewayRefundStatus.Pending)
         {
@@ -221,7 +222,7 @@ public sealed class RefundService : IRefundService
                         .SetProperty(item => item.GatewayResponseCode, gatewayStatus.ResponseCode));
                 if (updated != 1) throw new InvalidOperationException("The refund is no longer Failed.");
             });
-            return await GetRefundDetailOrThrowAsync(refundId);
+            return;
         }
         var mayRetry = await ExecuteSerializableTransactionAsync(async () =>
         {
@@ -331,14 +332,17 @@ public sealed class RefundService : IRefundService
     ?? throw new KeyNotFoundException("Booking not found.");
         var successfulPayments = await _context.Payments
             .AsNoTracking()
-            .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
+            .Where(payment => payment.BookingId == bookingId
+                && payment.Status == PaymentStatus.Succeeded
+                && payment.RecoveryOptionId == null)
             .OrderBy(payment => payment.CreatedAt)
             .ToListAsync();
         EnsureAtMostOneSuccessfulPayment(successfulPayments.Count, bookingId);
         var netPaid = await CalculateNetPaidAsync(bookingId);
         var localNow = AppTime.Now;
         var percentage = GetPlayerCancellationRefundPercentage(booking, localNow);
-        var payment = successfulPayments.SingleOrDefault();
+        EnsureAtMostOneSuccessfulPayment(successfulPayments.Count, bookingId);
+        var payment = successfulPayments.FirstOrDefault();
         if (payment is null)
         {
             return new CancellationRefundQuoteDto
@@ -515,7 +519,7 @@ public sealed class RefundService : IRefundService
     private (decimal Percentage, decimal RequestedAmount) CalculatePlayerCancellationRefund(Payments payment, Bookings booking, DateTime localNow)
     {
         var percentage = GetPlayerCancellationRefundPercentage(booking, localNow);
-        var requestedAmount = payment.Amount * percentage / 100m;
+        var requestedAmount = totalPaid * percentage / 100m;
         return (percentage, requestedAmount);
     }
 
@@ -669,7 +673,7 @@ public sealed class RefundService : IRefundService
     private static void EnsureOwner(Refund refund, Guid ownerId)
     {
         if (refund.Payment?.Booking?.Field?.SportCenter?.OwnerId != ownerId)
-            throw new InvalidOperationException("Only the sport center owner can perform this refund operation.");
+            throw new UnauthorizedAccessException("Only the sport center owner can perform this refund operation.");
     }
 
     private static void EnsureAtMostOneSuccessfulPayment(int count, Guid bookingId)
@@ -734,14 +738,7 @@ public sealed class RefundService : IRefundService
         }
     }
 
-    private static bool ContainsSqlServerDeadlock(Exception exception)
-    {
-        for (Exception? current = exception; current is not null; current = current.InnerException)
-        {
-            if (current is SqlException sqlException && sqlException.Number == 1205)
-                return true;
-        }
-
-        return false;
-    }
+    private Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation) =>
+        ServiceExecutionHelpers.ExecuteSerializableTransactionAsync(
+            _unitOfWork, operation, "refund");
 }

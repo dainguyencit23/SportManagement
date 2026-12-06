@@ -18,6 +18,7 @@ public sealed class VnPayCallbackController : ControllerBase
     private const string RetryableIpnMessage = "Unknown error";
     private const string ReturnStatusMessage = "Final payment status is confirmed asynchronously via IPN.";
     private readonly IPaymentService _paymentService;
+    private readonly IRecoveryOptionService _recoveryOptionService;
     private readonly IPaymentGateway _paymentGateway;
     private readonly IWebHostEnvironment _environment;
     private readonly ILogger<VnPayCallbackController> _logger;
@@ -29,11 +30,13 @@ public sealed class VnPayCallbackController : ControllerBase
     /// <param name="logger">The callback controller logger.</param>
     public VnPayCallbackController(
         IPaymentService paymentService,
+        IRecoveryOptionService recoveryOptionService,
         IPaymentGateway paymentGateway,
         IWebHostEnvironment environment,
         ILogger<VnPayCallbackController> logger)
     {
         _paymentService = paymentService;
+        _recoveryOptionService = recoveryOptionService;
         _paymentGateway = paymentGateway;
         _environment = environment;
         _logger = logger;
@@ -59,6 +62,15 @@ public sealed class VnPayCallbackController : ControllerBase
             }
 
             var result = await _paymentService.HandleGatewayCallbackAsync(parameters);
+            if (result.PaymentId.HasValue
+                && result.Outcome is PaymentCallbackOutcome.Processed or PaymentCallbackOutcome.AlreadyProcessed
+                && !await _recoveryOptionService.HandlePaymentResultAsync(result.PaymentId.Value))
+            {
+                _logger.LogError(
+                    "Recovery completion for payment {PaymentId} is unresolved and must be retried.",
+                    result.PaymentId.Value);
+                return Ok(CreateIpnResponse("99", RetryableIpnMessage));
+            }
             LogIpnOutcome(merchantReference, result.Outcome);
             return Ok(MapIpnResponse(result.Outcome));
         }

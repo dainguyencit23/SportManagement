@@ -25,7 +25,7 @@ namespace SportManagement.Services.Implements
 
         public async Task<FieldAvailabilityDto?> GetFieldAvailabilityAsync(Guid fieldId, DateTime bookingDate)
         {
-            var localNow = GetLocalNow();
+            var localNow = DateTime.UtcNow.AddHours(7);
             var date = DateOnly.FromDateTime(bookingDate);
             if (date < DateOnly.FromDateTime(localNow))
                 return null;
@@ -39,7 +39,7 @@ namespace SportManagement.Services.Implements
 
         public async Task<IEnumerable<FieldAvailabilityDto>> GetCenterAvailabilityAsync(Guid sportCenterId, DateTime bookingDate, string? fieldType = null)
         {
-            var localNow = GetLocalNow();
+            var localNow = DateTime.UtcNow.AddHours(7);
             var date = DateOnly.FromDateTime(bookingDate);
             if (date < DateOnly.FromDateTime(localNow))
                 return Array.Empty<FieldAvailabilityDto>();
@@ -55,7 +55,7 @@ namespace SportManagement.Services.Implements
             if (fields.Count == 0)
                 return Array.Empty<FieldAvailabilityDto>();
             var timeSlots = (await _timeSlotRepo.GetAllAsync()).ToList();
-            var utcNow = GetUtcNow();
+            var utcNow = DateTime.UtcNow;
             var results = new List<FieldAvailabilityDto>(fields.Count);
             foreach (var field in fields)
             {

@@ -366,6 +366,32 @@ namespace SportManagement.Services.Implements
                 "Replacement booking options are available for your booking.");
         }
 
+        public async Task ResendRecoveryOptionsAvailableAsync(Guid recoveryId)
+        {
+            ValidateId(recoveryId, nameof(recoveryId), "RecoveryId");
+            var notification = await _notificationRepository.GetLatestByRecoveryAndTypeAsync(
+                recoveryId, (int)NotificationTypes.RecoveryOptionsAvailable);
+            if (notification == null)
+            {
+                await NotifyRecoveryOptionsAvailableAsync(recoveryId);
+                return;
+            }
+
+            try
+            {
+                await _hubContext.Clients
+                    .Group(notification.UserId.ToString())
+                    .SendAsync("ReceiveNotification", MapToDto(notification));
+            }
+            catch (Exception exception)
+            {
+                _logger.LogError(exception,
+                    "Failed to resend recovery notification {NotificationId} to user {UserId}.",
+                    notification.Id, notification.UserId);
+                throw;
+            }
+        }
+
         public Task NotifyRecoveryAcceptedAsync(Guid recoveryId)
         {
             return NotifyRecoveryAsync(

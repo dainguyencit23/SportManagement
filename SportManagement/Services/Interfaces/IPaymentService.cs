@@ -15,6 +15,15 @@ public interface IPaymentService
     /// <returns>Payment details and a fresh signed payment URL.</returns>
     Task<CreatePaymentResponseDto> CreatePaymentAsync(Guid bookingId, Guid userId, PaymentMethod method, string clientIp);
 
+    /// <summary>Creates or reuses a VNPay payment for a recovery option currently claimed by its player.</summary>
+    /// <param name="recoveryId">The active recovery identifier.</param>
+    /// <param name="optionId">The selected recovery option identifier.</param>
+    /// <param name="userId">The player's identifier.</param>
+    /// <param name="clientIp">The client's IP address submitted to the gateway.</param>
+    /// <returns>Payment details and a fresh signed payment URL.</returns>
+    Task<CreatePaymentResponseDto> CreateRecoveryPaymentAsync(
+        Guid recoveryId, Guid optionId, Guid userId, string clientIp);
+
     /// <summary>Verifies and idempotently applies a return or IPN callback.</summary>
     /// <param name="parameters">All callback query parameters required by the gateway verifier.</param>
     /// <returns>A controller-mappable callback outcome.</returns>

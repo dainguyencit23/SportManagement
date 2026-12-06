@@ -13,7 +13,8 @@ namespace SportManagement.Services.Implements
         private static readonly BookingStatus[] OccupyingStatuses =
         {
             BookingStatus.Pending,
-            BookingStatus.Confirmed
+            BookingStatus.Confirmed,
+            BookingStatus.RecoveryRequired
         };
 
         private const string SavepointName = "BookingSlotService";

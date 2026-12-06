@@ -15,5 +15,11 @@ namespace SportManagement.Repositories.Interfaces
         Task DeleteAsync(Guid id);
         Task<List<Bookings>> GetUpcomingConfirmedWithDetailsAsync(Guid fieldId, DateTime now);
         Task<bool> HasUpcomingConfirmedBookingsByUserAsync(Guid userId, DateTime now);
+        Task<bool> TryCancelAsync(
+            Guid bookingId, IReadOnlyCollection<BookingStatus> allowedStatuses, string reason, DateTime cancelledAt);
+        Task<bool> TryMarkRecoveryRequiredAsync(Guid bookingId);
+        Task<bool> TryMoveToFieldAsync(
+            Guid bookingId, Guid expectedFieldId, Guid newFieldId, decimal priceDifference,
+            IReadOnlyCollection<BookingStatus> allowedStatuses);
     }
 }

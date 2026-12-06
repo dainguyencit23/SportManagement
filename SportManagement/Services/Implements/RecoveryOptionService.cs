@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.DTOs.BookingRecoveries.Requests;
 using SportManagement.DTOs.BookingRecoveries.Responses;
