@@ -16,15 +16,17 @@ namespace SportManagement.Services.Implements
         private readonly INotificationService _notificationService;
         private readonly IRefundService _refundService;
         private readonly IAdminUnitService _adminUnitService;
+        private readonly IFileStorage _fileStorage;
         private readonly ILogger<SportCenterService> _logger;
 
-        public SportCenterService(ISportCenterRepository sportCenterRepository, IUserRepository userRepository, INotificationService notificationService, IRefundService refundService, IAdminUnitService adminUnitService, ILogger<SportCenterService> logger)
+        public SportCenterService(ISportCenterRepository sportCenterRepository, IUserRepository userRepository, INotificationService notificationService, IRefundService refundService, IAdminUnitService adminUnitService, IFileStorage fileStorage, ILogger<SportCenterService> logger)
         {
             _sportCenterRepository = sportCenterRepository;
             _userRepository = userRepository;
             _notificationService = notificationService;
             _refundService = refundService;
             _adminUnitService = adminUnitService;
+            _fileStorage = fileStorage;
             _logger = logger;
         }
 
@@ -116,13 +118,79 @@ namespace SportManagement.Services.Implements
             });
         }
 
+        public async Task<IReadOnlyList<SportCenterImageDto>> UploadImagesAsync(Guid centerId, Guid ownerId, IReadOnlyCollection<IFormFile> files)
+        {
+            await EnsureOwnerIsActiveAsync(ownerId);
+            await GetOwnedCenterAsync(centerId, ownerId);
+
+            // Validate every file before writing any, so a bad file in the batch stores nothing.
+            var validated = await ImageFileRules.ValidateManyAsync(files);
+            var saved = new List<SportCenterImages>(validated.Count);
+            try
+            {
+                foreach (var image in validated)
+                {
+                    var url = await _fileStorage.SaveAsync(image.Content, ImageFolder(centerId), image.Extension);
+                    saved.Add(new SportCenterImages { Id = Guid.NewGuid(), SportCenterId = centerId, ImageUrl = url });
+                }
+                await _sportCenterRepository.AddImagesAsync(saved);
+            }
+            catch
+            {
+                foreach (var image in saved)
+                    await _fileStorage.DeleteAsync(image.ImageUrl);
+                throw;
+            }
+            finally
+            {
+                foreach (var image in validated)
+                    await image.Content.DisposeAsync();
+            }
+
+            return saved.Select(i => new SportCenterImageDto { Id = i.Id, ImageUrl = i.ImageUrl }).ToList();
+        }
+
+        public async Task<SportCenterImageDto> ReplaceImageAsync(Guid centerId, Guid ownerId, Guid imageId, IFormFile file)
+        {
+            await EnsureOwnerIsActiveAsync(ownerId);
+            await GetOwnedCenterAsync(centerId, ownerId);
+            var image = await _sportCenterRepository.GetImageAsync(imageId, centerId) ?? throw new KeyNotFoundException("Image not found.");
+
+            var validated = await ImageFileRules.ValidateAsync(file);
+            string newUrl;
+            await using (validated.Content)
+            {
+                newUrl = await _fileStorage.SaveAsync(validated.Content, ImageFolder(centerId), validated.Extension);
+            }
+
+            var oldUrl = image.ImageUrl;
+            image.ImageUrl = newUrl;
+            try
+            {
+                await _sportCenterRepository.UpdateImageAsync(image);
+            }
+            catch
+            {
+                await _fileStorage.DeleteAsync(newUrl);
+                throw;
+            }
+
+            // The old file is removed only after the database points at the new one.
+            await _fileStorage.DeleteAsync(oldUrl);
+            return new SportCenterImageDto { Id = image.Id, ImageUrl = image.ImageUrl };
+        }
+
         public async Task RemoveImageAsync(Guid centerId, Guid ownerId, Guid imageId)
         {
             await EnsureOwnerIsActiveAsync(ownerId);
             await GetOwnedCenterAsync(centerId, ownerId);
-            if (await _sportCenterRepository.GetImageAsync(imageId, centerId) == null || !await _sportCenterRepository.DeleteImageAsync(imageId, centerId))
+            var image = await _sportCenterRepository.GetImageAsync(imageId, centerId);
+            if (image == null || !await _sportCenterRepository.DeleteImageAsync(imageId, centerId))
                 throw new KeyNotFoundException("Image not found.");
+            await _fileStorage.DeleteAsync(image.ImageUrl);
         }
+
+        private static string ImageFolder(Guid centerId) => $"sport-centers/{centerId:N}";
 
         public async Task<PagedResultDto<SportCenterResponseDto>> SearchForAdminAsync(string? keyword, SportCenterStatus? status, PaginationParams parameters)
         {

@@ -15,6 +15,8 @@ namespace SportManagement.Services.Interfaces
         Task<SportCenterResponseDto> UpdateAsync(Guid centerId, Guid ownerId, UpdateSportCenterDto request);
         Task DeleteAsync(Guid centerId, Guid ownerId);
         Task AddImageAsync(Guid centerId, Guid ownerId, string imageUrl);
+        Task<IReadOnlyList<SportCenterImageDto>> UploadImagesAsync(Guid centerId, Guid ownerId, IReadOnlyCollection<IFormFile> files);
+        Task<SportCenterImageDto> ReplaceImageAsync(Guid centerId, Guid ownerId, Guid imageId, IFormFile file);
         Task RemoveImageAsync(Guid centerId, Guid ownerId, Guid imageId);
         Task<PagedResultDto<SportCenterResponseDto>> SearchForAdminAsync(string? keyword, SportCenterStatus? status, PaginationParams parameters);
         Task<SportCenterResponseDto?> GetByIdForAdminAsync(Guid centerId);

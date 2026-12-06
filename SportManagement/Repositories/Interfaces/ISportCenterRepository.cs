@@ -32,6 +32,8 @@ namespace SportManagement.Repositories.Interfaces
         // Images
         Task<SportCenterImages?> GetImageAsync(Guid imageId, Guid sportCenterId);
         Task AddImageAsync(SportCenterImages image);
+        Task AddImagesAsync(IEnumerable<SportCenterImages> images);
+        Task UpdateImageAsync(SportCenterImages image);
         Task<bool> DeleteImageAsync(Guid imageId, Guid sportCenterId);
         Task<Dictionary<Guid, (double? Average, int Count)>> GetRatingsAsync(IEnumerable<Guid> sportCenterIds);
         Task<IReadOnlyList<Guid>?> SuspendAsync(Guid id, string reason);
