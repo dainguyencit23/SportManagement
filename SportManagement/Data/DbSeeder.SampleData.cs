@@ -8,7 +8,8 @@ namespace SportManagement.Data;
 
 public static partial class DbSeeder
 {
-    private const string DefaultSamplePassword = "123";
+    // FIXED: Matches the documented default in DbSeeder.cs and the password of already-seeded databases.
+    private const string DefaultSamplePassword = "Password@123";
     private const string SampleAdminEmail = "admin@example.com";
     private const string CheckInAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 

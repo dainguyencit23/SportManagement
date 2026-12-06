@@ -689,6 +689,52 @@ public sealed class RefundService : IRefundService
         return new PagedResultDto<PendingRefundRequestDto>(items, totalCount, pagination.PageNumber, pagination.PageSize);
     }
 
+    // ADDED: Failed refunds of the owner's sport centers, the list the owner retries from (POST /api/refunds/{id}/retry).
+    /// <inheritdoc />
+    public async Task<PagedResultDto<PendingRefundRequestDto>> GetFailedByOwnerAsync(
+        Guid ownerId,
+        PaginationParams pagination)
+    {
+        ValidateId(ownerId, nameof(ownerId));
+        ArgumentNullException.ThrowIfNull(pagination);
+
+        var query = _context.Refunds
+            .AsNoTracking()
+            .Where(item => item.Status == RefundStatus.Failed
+                && item.Payment != null
+                && item.Payment.Booking != null
+                && item.Payment.Booking.Field != null
+                && item.Payment.Booking.Field.SportCenter != null
+                && item.Payment.Booking.Field.SportCenter.OwnerId == ownerId);
+
+        var totalCount = await query.CountAsync();
+        var refunds = await query
+            .OrderByDescending(item => item.CreatedAt)
+            .ThenBy(item => item.Id)
+            .Skip((pagination.PageNumber - 1) * pagination.PageSize)
+            .Take(pagination.PageSize)
+            .Include(item => item.Payment)
+                .ThenInclude(payment => payment!.Booking)
+                    .ThenInclude(booking => booking!.User)
+            .ToListAsync();
+
+        var items = refunds.Select(refund => new PendingRefundRequestDto
+        {
+            RefundId = refund.Id,
+            BookingId = refund.Payment?.BookingId ?? Guid.Empty,
+            PaymentId = refund.PaymentId,
+            Amount = refund.Amount,
+            Reason = GetDisplayReason(refund.Reason),
+            CreatedAt = refund.CreatedAt,
+            PlayerName = refund.Payment?.Booking?.User?.Name,
+            BookingDate = refund.Payment?.Booking?.BookingDate,
+            Status = refund.Status,
+            GatewayResponseCode = refund.GatewayResponseCode
+        }).ToList();
+
+        return new PagedResultDto<PendingRefundRequestDto>(items, totalCount, pagination.PageNumber, pagination.PageSize);
+    }
+
     /// <inheritdoc />
     public async Task<decimal> GetNetPaidAsync(Guid bookingId)
     {
