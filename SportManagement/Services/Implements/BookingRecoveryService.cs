@@ -152,70 +152,61 @@ namespace SportManagement.Services.Implements
                 await MarkOptionUnavailableAsync(optionId);
                 return Failure(recoveryId, booking.Id, optionId, difference, "The price of the selected option has increased, so it is no longer offered. Please choose another option.");
             }
-            bool swapped;
-            try
+            var swapped = await ExecuteSerializableTransactionAsync(async () =>
             {
-                swapped = await ExecuteSerializableTransactionAsync(async () =>
+                var current = await _context.BookingRecoveries
+                    .Include(item => item.Booking)
+                    .Include(item => item.RecoveryOptions)
+                        .ThenInclude(option => option.RecoveryOptionSlots)
+                    .FirstOrDefaultAsync(item => item.Id == recoveryId)
+                    ?? throw new KeyNotFoundException("Recovery not found.");
+                await ReloadAsync(current);
+                var currentBooking = current.Booking ?? throw new InvalidOperationException("The recovery is not linked to a booking.");
+                EnsurePlayer(currentBooking, userId);
+                EnsureOfferOpen(current, AppTime.Now);
+                if (currentBooking.Status != BookingStatus.Confirmed)
+                    throw new InvalidOperationException("Only a Confirmed booking can be recovered.");
+                var option = current.RecoveryOptions.FirstOrDefault(item => item.Id == optionId)
+                    ?? throw new KeyNotFoundException("Recovery option not found.");
+                if (option.Status != RecoveryOptionStatus.Available || !option.BookingDate.HasValue)
+                    return false;
+                var centers = await _context.Fields
+                    .AsNoTracking()
+                    .Where(field => field.Id == currentBooking.FieldId || field.Id == option.FieldId)
+                    .Select(field => new { field.Id, field.SportCenterId })
+                    .ToListAsync();
+                var movesCenter = centers.Select(item => item.SportCenterId).Distinct().Count() > 1;
+                var bookedServiceIds = await _context.BookingServices
+                    .AsNoTracking()
+                    .Where(item => item.BookingId == currentBooking.Id)
+                    .Select(item => item.ServiceId)
+                    .Distinct()
+                    .ToListAsync();
+                if (movesCenter && bookedServiceIds.Count > 0)
+                    throw new InvalidOperationException("This booking has add-on services, so it can only move to a field of the same sport center.");
+                if (bookedServiceIds.Count > 0)
                 {
-                    var current = await _context.BookingRecoveries
-                        .Include(item => item.Booking)
-                        .Include(item => item.RecoveryOptions)
-                            .ThenInclude(option => option.RecoveryOptionSlots)
-                        .FirstOrDefaultAsync(item => item.Id == recoveryId)
-                        ?? throw new KeyNotFoundException("Recovery not found.");
-                    await ReloadAsync(current);
-                    var currentBooking = current.Booking ?? throw new InvalidOperationException("The recovery is not linked to a booking.");
-                    EnsurePlayer(currentBooking, userId);
-                    EnsureOfferOpen(current, AppTime.Now);
-                    if (currentBooking.Status != BookingStatus.Confirmed)
-                        throw new InvalidOperationException("Only a Confirmed booking can be recovered.");
-                    var option = current.RecoveryOptions.FirstOrDefault(item => item.Id == optionId)
-                        ?? throw new KeyNotFoundException("Recovery option not found.");
-                    if (option.Status != RecoveryOptionStatus.Available || !option.BookingDate.HasValue)
-                        return false;
-                    var centers = await _context.Fields
+                    var offeredCount = await _context.FieldServices
                         .AsNoTracking()
-                        .Where(field => field.Id == currentBooking.FieldId || field.Id == option.FieldId)
-                        .Select(field => new { field.Id, field.SportCenterId })
-                        .ToListAsync();
-                    var movesCenter = centers.Select(item => item.SportCenterId).Distinct().Count() > 1;
-                    var bookedServiceIds = await _context.BookingServices
-                        .AsNoTracking()
-                        .Where(item => item.BookingId == currentBooking.Id)
-                        .Select(item => item.ServiceId)
-                        .Distinct()
-                        .ToListAsync();
-                    if (movesCenter && bookedServiceIds.Count > 0)
-                        throw new InvalidOperationException("This booking has add-on services, so it can only move to a field of the same sport center.");
-                    if (bookedServiceIds.Count > 0)
-                    {
-                        var offeredCount = await _context.FieldServices
-                            .AsNoTracking()
-                            .CountAsync(link => link.FieldId == option.FieldId && bookedServiceIds.Contains(link.ServiceId));
-                        if (offeredCount != bookedServiceIds.Count)
-                            throw new InvalidOperationException("The replacement field no longer offers every add-on service of this booking. Choose another option.");
-                    }
-                    var slotIds = option.RecoveryOptionSlots.Select(slot => slot.SlotId).Distinct().ToList();
-                    var stillAvailable = await _availabilityService.AreSlotsAvailableAsync(option.FieldId, option.BookingDate.Value.ToDateTime(TimeOnly.MinValue), slotIds); if (!stillAvailable)
-                        return false;
-                    currentBooking.FieldId = option.FieldId;
-                    currentBooking.TotalPrice = Math.Max(0m, RoundMoney(currentBooking.TotalPrice + difference.Difference));
-                    option.Status = RecoveryOptionStatus.Selected;
-                    foreach (var other in current.RecoveryOptions.Where(item => item.Id != optionId && item.Status == RecoveryOptionStatus.Available))
-                    {
-                        other.Status = RecoveryOptionStatus.Rejected;
-                    }
-                    current.Status = BookingRecoveryStatus.Recovered;
-                    current.ResolvedAt = DateTime.UtcNow;
-                    await _context.SaveChangesAsync();
-                    return true;
-                });
-            }
-            catch (DbUpdateException exception)
-            {
-                _logger.LogWarning(exception, "The swap for recovery {RecoveryId} was rolled back.", recoveryId);
-                swapped = false;
-            }
+                        .CountAsync(link => link.FieldId == option.FieldId && bookedServiceIds.Contains(link.ServiceId));
+                    if (offeredCount != bookedServiceIds.Count)
+                        throw new InvalidOperationException("The replacement field no longer offers every add-on service of this booking. Choose another option.");
+                }
+                var slotIds = option.RecoveryOptionSlots.Select(slot => slot.SlotId).Distinct().ToList();
+                var stillAvailable = await _availabilityService.AreSlotsAvailableAsync(option.FieldId, option.BookingDate.Value.ToDateTime(TimeOnly.MinValue), slotIds); if (!stillAvailable)
+                    return false;
+                currentBooking.FieldId = option.FieldId;
+                currentBooking.TotalPrice = Math.Max(0m, RoundMoney(currentBooking.TotalPrice + difference.Difference));
+                option.Status = RecoveryOptionStatus.Selected;
+                foreach (var other in current.RecoveryOptions.Where(item => item.Id != optionId && item.Status == RecoveryOptionStatus.Available))
+                {
+                    other.Status = RecoveryOptionStatus.Rejected;
+                }
+                current.Status = BookingRecoveryStatus.Recovered;
+                current.ResolvedAt = DateTime.UtcNow;
+                await _context.SaveChangesAsync();
+                return true;
+            });
 
             if (!swapped)
             {
