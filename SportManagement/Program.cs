@@ -252,7 +252,20 @@ using (var scope = app.Services.CreateScope())
         ? "DATABASE CONNECTED SUCCESSFULLY!"
         : "DATABASE CONNECTION FAILED!");
 
+    // ADDED (C1): Required data (roles, time slots, provinces/wards, admin) and, in Development, sample data.
+    if (connected)
+    {
+        try
+        {
+            await DbSeeder.SeedAsync(db, app.Configuration, app.Environment, app.Logger);
+        }
+        catch (Exception exception)
+        {
+            app.Logger.LogError(exception, "Seeding required data failed; the application keeps running.");
+        }
+    }
 }
+
 app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
