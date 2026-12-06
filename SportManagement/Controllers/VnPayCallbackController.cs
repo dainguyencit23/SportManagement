@@ -10,7 +10,6 @@ using SportManagement.Services.Interfaces;
 
 namespace SportManagement.Controllers;
 
-/// <summary>Processes VNPay IPN callbacks and displays verified browser return results.</summary>
 [ApiController]
 [Route("api/payments/vnpay")]
 public sealed class VnPayCallbackController : ControllerBase
@@ -18,32 +17,22 @@ public sealed class VnPayCallbackController : ControllerBase
     private const string RetryableIpnMessage = "Unknown error";
     private const string ReturnStatusMessage = "Final payment status is confirmed asynchronously via IPN.";
     private readonly IPaymentService _paymentService;
-    private readonly IRecoveryOptionService _recoveryOptionService;
     private readonly IPaymentGateway _paymentGateway;
     private readonly IWebHostEnvironment _environment;
     private readonly ILogger<VnPayCallbackController> _logger;
 
-    /// <summary>Initializes the VNPay callback endpoints with payment services and environment logging.</summary>
-    /// <param name="paymentService">The service that applies signed IPN callbacks.</param>
-    /// <param name="paymentGateway">The gateway used to verify display-only return data.</param>
-    /// <param name="environment">The current hosting environment.</param>
-    /// <param name="logger">The callback controller logger.</param>
     public VnPayCallbackController(
         IPaymentService paymentService,
-        IRecoveryOptionService recoveryOptionService,
         IPaymentGateway paymentGateway,
         IWebHostEnvironment environment,
         ILogger<VnPayCallbackController> logger)
     {
         _paymentService = paymentService;
-        _recoveryOptionService = recoveryOptionService;
         _paymentGateway = paymentGateway;
         _environment = environment;
         _logger = logger;
     }
 
-    /// <summary>Accepts a VNPay IPN and returns the protocol acknowledgement as JSON.</summary>
-    /// <returns>A VNPay response code and safe message with HTTP 200.</returns>
     [HttpGet("ipn")]
     [AllowAnonymous]
     public async Task<IActionResult> Ipn()
@@ -62,15 +51,6 @@ public sealed class VnPayCallbackController : ControllerBase
             }
 
             var result = await _paymentService.HandleGatewayCallbackAsync(parameters);
-            if (result.PaymentId.HasValue
-                && result.Outcome is PaymentCallbackOutcome.Processed or PaymentCallbackOutcome.AlreadyProcessed
-                && !await _recoveryOptionService.HandlePaymentResultAsync(result.PaymentId.Value))
-            {
-                _logger.LogError(
-                    "Recovery completion for payment {PaymentId} is unresolved and must be retried.",
-                    result.PaymentId.Value);
-                return Ok(CreateIpnResponse("99", RetryableIpnMessage));
-            }
             LogIpnOutcome(merchantReference, result.Outcome);
             return Ok(MapIpnResponse(result.Outcome));
         }
@@ -92,8 +72,6 @@ public sealed class VnPayCallbackController : ControllerBase
         }
     }
 
-    /// <summary>Verifies and displays the browser return without changing payment state.</summary>
-    /// <returns>A JSON result with verified details only when the callback signature is valid.</returns>
     [HttpGet("return")]
     [AllowAnonymous]
     public async Task<IActionResult> Return()
@@ -169,7 +147,6 @@ public sealed class VnPayCallbackController : ControllerBase
         if (rawQuery.Length == 0)
             return true;
 
-        // RULE: duplicate keys are rejected to prevent parameter pollution.
         foreach (var segment in rawQuery.Split('&', StringSplitOptions.None))
         {
             var separatorIndex = segment.IndexOf('=');
