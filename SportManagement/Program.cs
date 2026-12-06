@@ -15,7 +15,6 @@ using SportManagement.Services.Implements0;
 using SportManagement.Services.Interfaces;
 using System.Security.Claims;
 using System.Text;
-using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -77,7 +76,6 @@ builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
 builder.Services.AddScoped<ITimeSlotRepository, TimeSlotRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
-builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 //Services
 builder.Services.AddScoped<INotificationService, NotificationService>();
@@ -95,14 +93,9 @@ builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
 builder.Services.Configure<RefundPolicyOptions>(
     builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
-builder.Services.Configure<RecoverySettings>(
-    builder.Configuration.GetSection(RecoverySettings.SectionName));
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.Configure<PaymentOptions>(
     builder.Configuration.GetSection(PaymentOptions.SectionName));
-builder.Services.AddScoped<IBookingRecoveryService, BookingRecoveryService>();
-builder.Services.AddScoped<IRecoveryClosureService, RecoveryClosureService>();
-builder.Services.AddScoped<IRecoveryOptionService, RecoveryOptionService>();
 
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<InMemoryGatewayTransactionStore>();
@@ -243,18 +236,6 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     };
 });
 builder.Services.AddAuthorization();
-builder.Services.AddRateLimiter(options =>
-{
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("account-lookup", httpContext => RateLimitPartition.GetFixedWindowLimiter(
-        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 30,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0
-        }));
-});
 var app = builder.Build();
 if (!useMockPaymentGateway)
     app.Logger.LogWarning("No production payment gateway is configured; payments are unavailable in this environment.");
@@ -279,7 +260,6 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
-app.UseRateLimiter();
 app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
 app.Run();
