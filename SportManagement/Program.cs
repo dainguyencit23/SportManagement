@@ -11,7 +11,6 @@ using SportManagement.Models;
 using SportManagement.Repositories.Implements;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Implements;
-using SportManagement.Services.Implements0;
 using SportManagement.Services.Interfaces;
 using System.Security.Claims;
 using System.Text;
@@ -76,6 +75,7 @@ builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
 builder.Services.AddScoped<ITimeSlotRepository, TimeSlotRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
 //Services
 builder.Services.AddScoped<INotificationService, NotificationService>();
@@ -89,7 +89,6 @@ builder.Services.AddScoped<IBookingExtraService, BookingExtraService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
 builder.Services.AddScoped<IUserService, UserService>();
-builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
 builder.Services.Configure<RefundPolicyOptions>(
     builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
@@ -115,6 +114,7 @@ builder.Services.AddScoped<IAdminUnitService, AdminUnitService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
 builder.Services.AddScoped<IRecoveryOptionService, RecoveryOptionService>();
 builder.Services.AddScoped<IBookingRecoveryService, BookingRecoveryService>();
+builder.Services.AddScoped<IRecoveryClosureService, RecoveryClosureService>();
 builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
 builder.Services.AddScoped<ITimeSlotService, TimeSlotService>();
@@ -125,6 +125,8 @@ builder.Services.Configure<EmailOptions>(
 // ADDED: Binds the configured slot-hold duration.
 builder.Services.Configure<HoldSlotOptions>(
     builder.Configuration.GetSection("HoldSlot"));
+builder.Services.Configure<RecoverySettings>(
+    builder.Configuration.GetSection(RecoverySettings.SectionName));
 // ADDED: Binds the VNPay-shaped mock and future sandbox settings from PaymentGateway.
 builder.Services.Configure<VnPayOptions>(
     builder.Configuration.GetSection("PaymentGateway"));

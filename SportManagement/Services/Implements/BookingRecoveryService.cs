@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
@@ -90,7 +90,7 @@ namespace SportManagement.Services.Implements
             }
             else
             {
-                await RefundSafelyAsync(booking.Id, null, RefundInitiatorType.CourtClosure, reason);
+                await RefundSafelyAsync(booking.Id, null, RefundInitiatorType.CourtClosure, reason, $"recovery-cancel:{booking.Id:N}");
                 await NotifySafelyAsync(() => _notificationService.NotifyBookingCancelledAsync(booking.Id), "booking cancelled", outcome.RecoveryId);
             }
             return new RecoveryOptionResponseDto
@@ -152,61 +152,70 @@ namespace SportManagement.Services.Implements
                 await MarkOptionUnavailableAsync(optionId);
                 return Failure(recoveryId, booking.Id, optionId, difference, "The price of the selected option has increased, so it is no longer offered. Please choose another option.");
             }
-            var swapped = await ExecuteSerializableTransactionAsync(async () =>
+            bool swapped;
+            try
             {
-                var current = await _context.BookingRecoveries
-                    .Include(item => item.Booking)
-                    .Include(item => item.RecoveryOptions)
-                        .ThenInclude(option => option.RecoveryOptionSlots)
-                    .FirstOrDefaultAsync(item => item.Id == recoveryId)
-                    ?? throw new KeyNotFoundException("Recovery not found.");
-                await ReloadAsync(current);
-                var currentBooking = current.Booking ?? throw new InvalidOperationException("The recovery is not linked to a booking.");
-                EnsurePlayer(currentBooking, userId);
-                EnsureOfferOpen(current, AppTime.Now);
-                if (currentBooking.Status != BookingStatus.Confirmed)
-                    throw new InvalidOperationException("Only a Confirmed booking can be recovered.");
-                var option = current.RecoveryOptions.FirstOrDefault(item => item.Id == optionId)
-                    ?? throw new KeyNotFoundException("Recovery option not found.");
-                if (option.Status != RecoveryOptionStatus.Available || !option.BookingDate.HasValue)
-                    return false;
-                var centers = await _context.Fields
-                    .AsNoTracking()
-                    .Where(field => field.Id == currentBooking.FieldId || field.Id == option.FieldId)
-                    .Select(field => new { field.Id, field.SportCenterId })
-                    .ToListAsync();
-                var movesCenter = centers.Select(item => item.SportCenterId).Distinct().Count() > 1;
-                var bookedServiceIds = await _context.BookingServices
-                    .AsNoTracking()
-                    .Where(item => item.BookingId == currentBooking.Id)
-                    .Select(item => item.ServiceId)
-                    .Distinct()
-                    .ToListAsync();
-                if (movesCenter && bookedServiceIds.Count > 0)
-                    throw new InvalidOperationException("This booking has add-on services, so it can only move to a field of the same sport center.");
-                if (bookedServiceIds.Count > 0)
+                swapped = await ExecuteSerializableTransactionAsync(async () =>
                 {
-                    var offeredCount = await _context.FieldServices
+                    var current = await _context.BookingRecoveries
+                        .Include(item => item.Booking)
+                        .Include(item => item.RecoveryOptions)
+                            .ThenInclude(option => option.RecoveryOptionSlots)
+                        .FirstOrDefaultAsync(item => item.Id == recoveryId)
+                        ?? throw new KeyNotFoundException("Recovery not found.");
+                    await ReloadAsync(current);
+                    var currentBooking = current.Booking ?? throw new InvalidOperationException("The recovery is not linked to a booking.");
+                    EnsurePlayer(currentBooking, userId);
+                    EnsureOfferOpen(current, AppTime.Now);
+                    if (currentBooking.Status != BookingStatus.Confirmed)
+                        throw new InvalidOperationException("Only a Confirmed booking can be recovered.");
+                    var option = current.RecoveryOptions.FirstOrDefault(item => item.Id == optionId)
+                        ?? throw new KeyNotFoundException("Recovery option not found.");
+                    if (option.Status != RecoveryOptionStatus.Available || !option.BookingDate.HasValue)
+                        return false;
+                    var centers = await _context.Fields
                         .AsNoTracking()
-                        .CountAsync(link => link.FieldId == option.FieldId && bookedServiceIds.Contains(link.ServiceId));
-                    if (offeredCount != bookedServiceIds.Count)
-                        throw new InvalidOperationException("The replacement field no longer offers every add-on service of this booking. Choose another option.");
-                }
-                var slotIds = option.RecoveryOptionSlots.Select(slot => slot.SlotId).Distinct().ToList();
-                var stillAvailable = await _availabilityService.AreSlotsAvailableAsync(option.FieldId, option.BookingDate.Value.ToDateTime(TimeOnly.MinValue), slotIds); if (!stillAvailable)
-                    return false;
-                currentBooking.FieldId = option.FieldId;
-                currentBooking.TotalPrice = Math.Max(0m, RoundMoney(currentBooking.TotalPrice + difference.Difference));
-                option.Status = RecoveryOptionStatus.Selected;
-                foreach (var other in current.RecoveryOptions.Where(item => item.Id != optionId && item.Status == RecoveryOptionStatus.Available))
-                {
-                    other.Status = RecoveryOptionStatus.Rejected;
-                }
-                current.Status = BookingRecoveryStatus.Recovered;
-                current.ResolvedAt = DateTime.UtcNow;
-                await _context.SaveChangesAsync();
-                return true;
-            });
+                        .Where(field => field.Id == currentBooking.FieldId || field.Id == option.FieldId)
+                        .Select(field => new { field.Id, field.SportCenterId })
+                        .ToListAsync();
+                    var movesCenter = centers.Select(item => item.SportCenterId).Distinct().Count() > 1;
+                    var bookedServiceIds = await _context.BookingServices
+                        .AsNoTracking()
+                        .Where(item => item.BookingId == currentBooking.Id)
+                        .Select(item => item.ServiceId)
+                        .Distinct()
+                        .ToListAsync();
+                    if (movesCenter && bookedServiceIds.Count > 0)
+                        throw new InvalidOperationException("This booking has add-on services, so it can only move to a field of the same sport center.");
+                    if (bookedServiceIds.Count > 0)
+                    {
+                        var offeredCount = await _context.FieldServices
+                            .AsNoTracking()
+                            .CountAsync(link => link.FieldId == option.FieldId && bookedServiceIds.Contains(link.ServiceId));
+                        if (offeredCount != bookedServiceIds.Count)
+                            throw new InvalidOperationException("The replacement field no longer offers every add-on service of this booking. Choose another option.");
+                    }
+                    var slotIds = option.RecoveryOptionSlots.Select(slot => slot.SlotId).Distinct().ToList();
+                    var stillAvailable = await _availabilityService.AreSlotsAvailableAsync(option.FieldId, option.BookingDate.Value.ToDateTime(TimeOnly.MinValue), slotIds); if (!stillAvailable)
+                        return false;
+                    currentBooking.FieldId = option.FieldId;
+                    currentBooking.TotalPrice = Math.Max(0m, RoundMoney(currentBooking.TotalPrice + difference.Difference));
+                    option.Status = RecoveryOptionStatus.Selected;
+                    foreach (var other in current.RecoveryOptions.Where(item => item.Id != optionId && item.Status == RecoveryOptionStatus.Available))
+                    {
+                        other.Status = RecoveryOptionStatus.Rejected;
+                    }
+                    current.Status = BookingRecoveryStatus.Recovered;
+                    current.ResolvedAt = DateTime.UtcNow;
+                    await _context.SaveChangesAsync();
+                    return true;
+                });
+            }
+            catch (DbUpdateException exception)
+            {
+                _logger.LogWarning(exception, "The swap for recovery {RecoveryId} was rolled back.", recoveryId);
+                swapped = false;
+            }
 
             if (!swapped)
             {
@@ -218,7 +227,7 @@ namespace SportManagement.Services.Implements
             var message = "The booking has been moved to the replacement field.";
             if (difference.Difference < 0m)
             {
-                var refundWarning = await RefundSafelyAsync(booking.Id, -difference.Difference, RefundInitiatorType.Recovery, "Recovery price difference");
+                var refundWarning = await RefundSafelyAsync(booking.Id, -difference.Difference, RefundInitiatorType.Recovery, "Recovery price difference", $"recovery-cheaper:{recoveryId:N}:{optionId:N}");
                 message = refundWarning ?? "The booking has been moved to the replacement field and the price difference refund has been requested.";
             }
             await NotifySafelyAsync(() => _notificationService.NotifyRecoveryAcceptedAsync(recoveryId), "accepted", recoveryId);
@@ -258,7 +267,7 @@ namespace SportManagement.Services.Implements
                 CancelBooking(current.Booking!, cancellationReason);
                 await _context.SaveChangesAsync();
             });
-            var refundWarning = await RefundSafelyAsync(booking.Id, null, RefundInitiatorType.Recovery, cancellationReason);
+            var refundWarning = await RefundSafelyAsync(booking.Id, null, RefundInitiatorType.Recovery, cancellationReason, $"recovery-cancel:{booking.Id:N}");
             await NotifySafelyAsync(() => _notificationService.NotifyRecoveryRejectedAsync(recoveryId), "rejected", recoveryId);
             return Success(recoveryId, booking.Id, null, null,
                 refundWarning ?? "The recovery options were rejected, the booking was cancelled, and the refund has been requested.");
@@ -342,7 +351,7 @@ namespace SportManagement.Services.Implements
                 return true;
             }
 
-            await RefundSafelyAsync(bookingId.Value, null, RefundInitiatorType.Recovery, "The recovery offer expired before a replacement was selected.");
+            await RefundSafelyAsync(bookingId.Value, null, RefundInitiatorType.Recovery, "The recovery offer expired before a replacement was selected.", $"recovery-cancel:{bookingId.Value:N}");
             await NotifySafelyAsync(() => _notificationService.NotifyRecoveryExpiredAsync(recoveryId), "expired", recoveryId);
             return true;
         }
@@ -380,27 +389,21 @@ namespace SportManagement.Services.Implements
             }
         }
 
-        private async Task<string?> RefundSafelyAsync(Guid bookingId, decimal? amount, RefundInitiatorType initiatorType, string reason)
+        private async Task<string?> RefundSafelyAsync(Guid bookingId, decimal? amount, RefundInitiatorType initiatorType, string reason, string idempotencyKey)
         {
             try
             {
                 var netPaid = await _refundService.GetNetPaidAsync(bookingId);
                 if (netPaid <= 0m)
                     return null;
-                if (amount.HasValue)
-                {
-                    amount = decimal.Floor(Math.Min(amount.Value, netPaid));
-                    if (amount.Value <= 0m)
-                        return null;
-                }
-                await _refundService.CreateAsync(null, new CreateRefundRequestDto
-                {
-                    BookingId = bookingId,
-                    InitiatorType = initiatorType,
-                    Reason = reason.Length > MaxRefundReasonLength ? reason[..MaxRefundReasonLength] : reason,
-                    Amount = amount
-                });
-                return null;
+                var refundAmount = decimal.Floor(amount.HasValue ? Math.Min(amount.Value, netPaid) : netPaid);
+                if (refundAmount <= 0m)
+                    return null;
+                var refundReason = reason.Length > MaxRefundReasonLength ? reason[..MaxRefundReasonLength] : reason;
+                var completed = await _refundService.CreateRecoveryRefundAsync(bookingId, refundAmount, refundReason, idempotencyKey);
+                if (!completed)
+                    _logger.LogWarning("The recovery refund {IdempotencyKey} for booking {BookingId} ({InitiatorType}) is not completed yet.", idempotencyKey, bookingId, initiatorType);
+                return completed ? null : "The booking was updated; the refund was created and is still being processed.";
             }
             catch (Exception exception)
             {

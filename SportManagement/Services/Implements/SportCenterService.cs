@@ -17,7 +17,6 @@ namespace SportManagement.Services.Implements
         private readonly IRefundService _refundService;
         private readonly IAdminUnitService _adminUnitService;
         private readonly ILogger<SportCenterService> _logger;
-        private const string SuspensionCancellationReason = "Sport center suspended";
 
         public SportCenterService(ISportCenterRepository sportCenterRepository, IUserRepository userRepository, INotificationService notificationService, IRefundService refundService, IAdminUnitService adminUnitService, ILogger<SportCenterService> logger)
         {
@@ -148,22 +147,33 @@ namespace SportManagement.Services.Implements
             return center == null ? null : await ToDetailDtoAsync(center, f => f.Status != FieldStatus.Inactive);
         }
 
-        public async Task<int> SuspendAsync(Guid centerId, Guid adminId)
+        public async Task<IReadOnlyList<Guid>?> SuspendAsync(Guid centerId, Guid adminId, string reason)
         {
+            if (centerId == Guid.Empty)
+                throw new ArgumentException("Sport center ID must not be empty.", nameof(centerId));
+            if (adminId == Guid.Empty)
+                throw new ArgumentException("Admin ID must not be empty.", nameof(adminId));
+            if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 450)
+                throw new ArgumentException("The suspension reason must contain between 1 and 450 characters.", nameof(reason));
+
             await RoleGuard.RequireActiveAsync(_userRepository, adminId, "Admin", "Only an active administrator can change a sport center's status.");
             var center = await _sportCenterRepository.GetByIdForAdminAsync(centerId) ?? throw new KeyNotFoundException("Sport center not found.");
             if (center.Status != SportCenterStatus.Active)
                 throw new InvalidOperationException("Only an Active sport center can be suspended.");
-            var cancelledBookingIds = await _sportCenterRepository.SuspendAsync(centerId, SuspensionCancellationReason) ?? throw new InvalidOperationException("The sport center status changed. Please reload and try again.");
+            var cancellationReason = reason.Trim();
+            var cancelledBookingIds = await _sportCenterRepository.SuspendAsync(centerId, cancellationReason);
+            if (cancelledBookingIds == null)
+                return null;
+
             foreach (var bookingId in cancelledBookingIds)
-                await RefundSuspendedBookingAsync(bookingId);
+                await RefundSuspendedBookingAsync(bookingId, cancellationReason);
             await SafeNotifyAsync(() => _notificationService.NotifySportCenterSuspendedAsync(centerId));
             if (cancelledBookingIds.Count > 0)
                 await SafeNotifyAsync(() => _notificationService.NotifyBookingsCancelledBySuspensionAsync(cancelledBookingIds));
-            return cancelledBookingIds.Count;
+            return cancelledBookingIds;
         }
 
-        private async Task RefundSuspendedBookingAsync(Guid bookingId)
+        private async Task RefundSuspendedBookingAsync(Guid bookingId, string reason)
         {
             try
             {
@@ -172,7 +182,7 @@ namespace SportManagement.Services.Implements
                 {
                     BookingId = bookingId,
                     InitiatorType = RefundInitiatorType.CourtClosure,
-                    Reason = SuspensionCancellationReason
+                    Reason = reason
                 });
             }
             catch (Exception ex)
