@@ -16,8 +16,8 @@ namespace SportManagement.Services.Interfaces
         Task NotifyBookingCreatedAsync(Guid bookingId);
         Task NotifyBookingConfirmedAsync(Guid bookingId);
         Task NotifyBookingCompletedAsync(Guid bookingId);
-        Task NotifyBookingCancelledAsync(Guid bookingId);
-        Task NotifyOwnerBookingCancelledAsync(Guid bookingId);
+        Task NotifyBookingCancelledAsync(Guid bookingId, decimal? refundAmount = null);
+        Task NotifyOwnerBookingCancelledAsync(Guid bookingId, decimal? pendingRefundAmount = null);
         Task NotifyBookingNoShowAsync(Guid bookingId);
         // Payment notifications
         Task NotifyPaymentCompletedAsync(Guid paymentId);
@@ -26,15 +26,13 @@ namespace SportManagement.Services.Interfaces
         Task NotifyRefundCompletedAsync(Guid refundId);
         Task NotifyRefundFailedAsync(Guid refundId);
         // Recovery notifications
-        Task NotifyRecoveryCreatedAsync(Guid recoveryId);
         Task NotifyRecoveryOptionsAvailableAsync(Guid recoveryId);
-        Task ResendRecoveryOptionsAvailableAsync(Guid recoveryId);
         Task NotifyRecoveryAcceptedAsync(Guid recoveryId);
-        Task NotifyRecoveryRejectedAsync(Guid recoveryId);
-        Task NotifyRecoveryExpiredAsync(Guid recoveryId);
+        Task NotifyRecoveryRejectedAsync(Guid recoveryId, decimal? refundAmount = null);
+        Task NotifyRecoveryExpiredAsync(Guid recoveryId, decimal? refundAmount = null);
         Task NotifySportCenterSuspendedAsync(Guid sportCenterId);
         Task NotifySportCenterReactivatedAsync(Guid sportCenterId);
-        Task NotifyBookingsCancelledBySuspensionAsync(IEnumerable<Guid> bookingIds);
+        Task NotifyBookingsCancelledBySuspensionAsync(IEnumerable<Guid> bookingIds, IReadOnlyDictionary<Guid, decimal>? refundAmounts = null);
         Task NotifyOwnerApprovedAsync(Guid userId);
         Task NotifyOwnerRejectedAsync(Guid userId, string rejectionReason);
     }

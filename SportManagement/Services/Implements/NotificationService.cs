@@ -6,11 +6,15 @@ using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Interfaces;
 using SportManagement.Hubs;
+using System.Globalization;
 
 namespace SportManagement.Services.Implements
 {
     public class NotificationService : INotificationService
     {
+        private const int MaxTitleLength = 150;
+        private const int MaxPageSize = 50;
+
         private readonly INotificationRepository _notificationRepository;
         private readonly IBookingRepository _bookingRepository;
         private readonly IPaymentRepository _paymentRepository;
@@ -42,6 +46,9 @@ namespace SportManagement.Services.Implements
             if (string.IsNullOrWhiteSpace(request.Title))
                 throw new ArgumentException("Title is required.", nameof(request));
 
+            if (request.Title.Trim().Length > MaxTitleLength)
+                throw new ArgumentException($"Title cannot exceed {MaxTitleLength} characters.", nameof(request));
+
             if (string.IsNullOrWhiteSpace(request.Message))
                 throw new ArgumentException("Message is required.", nameof(request));
 
@@ -56,7 +63,7 @@ namespace SportManagement.Services.Implements
                 Type = (int)request.Type,
                 BookingId = request.BookingId,
                 RecoveryId = request.RecoveryId,
-                Status = NotificationStatus.Sent
+                Status = NotificationStatus.Pending
             };
 
             await _notificationRepository.AddAsync(notification);
@@ -66,15 +73,26 @@ namespace SportManagement.Services.Implements
                 await _hubContext.Clients
                     .Group(notification.UserId.ToString())
                     .SendAsync("ReceiveNotification", notificationDto);
+                notification.Status = NotificationStatus.Sent;
             }
             catch (Exception ex)
             {
+                notification.Status = NotificationStatus.Failed;
                 _logger.LogError(
                     ex,
                     "Failed to send notification {NotificationId} to user {UserId}",
                     notification.Id,
                     notification.UserId
                 );
+            }
+
+            try
+            {
+                await _notificationRepository.UpdateAsync(notification);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to store the delivery status of notification {NotificationId}.", notification.Id);
             }
 
             return notificationDto;
@@ -121,8 +139,8 @@ namespace SportManagement.Services.Implements
             if (pageNumber < 1)
                 throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
 
-            if (pageSize < 1)
-                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be greater than 0.");
+            if (pageSize < 1 || pageSize > MaxPageSize)
+                throw new ArgumentOutOfRangeException(nameof(pageSize), $"Page size must be between 1 and {MaxPageSize}.");
         }
 
         public async Task<int> GetUnreadCountAsync(Guid userId)
@@ -194,28 +212,31 @@ namespace SportManagement.Services.Implements
                 "Your booking has been completed.");
         }
 
-        public Task NotifyBookingCancelledAsync(Guid bookingId)
+        public Task NotifyBookingCancelledAsync(Guid bookingId, decimal? refundAmount = null)
         {
             return NotifyBookingAsync(
                 bookingId,
                 NotificationTypes.BookingCancelled,
                 "Booking cancelled",
-                "Your booking has been cancelled.");
+                "Your booking has been cancelled." + BuildRefundSentence(refundAmount));
         }
 
-        public async Task NotifyBookingsCancelledBySuspensionAsync(IEnumerable<Guid> bookingIds)
+        public async Task NotifyBookingsCancelledBySuspensionAsync(
+            IEnumerable<Guid> bookingIds,
+            IReadOnlyDictionary<Guid, decimal>? refundAmounts = null)
         {
-            var ids = bookingIds?.ToList();
+            var ids = bookingIds?.Where(id => id != Guid.Empty).Distinct().ToList();
             if (ids == null || ids.Count == 0)
-                throw new ArgumentException("BookingIds cannot be null or empty.", nameof(bookingIds));
+                return;
 
             foreach (var bookingId in ids)
             {
                 try
                 {
+                    decimal? refundAmount = refundAmounts != null && refundAmounts.TryGetValue(bookingId, out var amount) ? amount : null;
                     await NotifyBookingAsync(bookingId, NotificationTypes.BookingsCancelledBySuspension,
                         "Booking cancelled due to sport center suspension",
-                        "Your booking has been cancelled due to the suspension of the sport center.");
+                        "Your booking has been cancelled due to the suspension of the sport center." + BuildRefundSentence(refundAmount));
                 }
                 catch (Exception ex)
                 {
@@ -224,7 +245,7 @@ namespace SportManagement.Services.Implements
             }
         }
 
-        public async Task NotifyOwnerBookingCancelledAsync(Guid bookingId)
+        public async Task NotifyOwnerBookingCancelledAsync(Guid bookingId, decimal? pendingRefundAmount = null)
         {
             ValidateId(bookingId, nameof(bookingId), "BookingId");
             var booking = await _bookingRepository.GetByIdAsync(bookingId)
@@ -233,13 +254,18 @@ namespace SportManagement.Services.Implements
                 ?? throw new KeyNotFoundException($"The sport center for booking '{bookingId}' was not found.");
             var owner = await _userRepository.GetByIdAsync(sportCenter.OwnerId)
                 ?? throw new KeyNotFoundException($"Owner '{sportCenter.OwnerId}' was not found.");
+
+            var place = $"{booking.Field?.FieldName} ({sportCenter.CenterName}) on {booking.BookingDate:dd/MM/yyyy}";
+            var approvalRequired = pendingRefundAmount > 0m;
             await CreateAsync(new CreateNotificationDto
             {
                 UserId = owner.Id,
                 BookingId = booking.Id,
-                Title = "Booking cancelled",
-                Message = "A booking has been cancelled.",
-                Type = NotificationTypes.BookingCancelled
+                Title = approvalRequired ? "Refund approval requested" : "Booking cancelled",
+                Message = approvalRequired
+                    ? $"A player cancelled the booking at {place}. A refund of {FormatMoney(pendingRefundAmount!.Value)} is waiting for your approval."
+                    : $"A player cancelled the booking at {place}. No refund is due.",
+                Type = approvalRequired ? NotificationTypes.RefundApprovalRequested : NotificationTypes.BookingCancelled
             });
         }
 
@@ -347,16 +373,6 @@ namespace SportManagement.Services.Implements
             });
         }
 
-        // Recovery Notifications
-        public Task NotifyRecoveryCreatedAsync(Guid recoveryId)
-        {
-            return NotifyRecoveryAsync(
-                recoveryId,
-                NotificationTypes.RecoveryCreated,
-                "Recovery request created",
-                "A recovery request has been created for your booking.");
-        }
-
         public Task NotifyRecoveryOptionsAvailableAsync(Guid recoveryId)
         {
             return NotifyRecoveryAsync(
@@ -364,32 +380,6 @@ namespace SportManagement.Services.Implements
                 NotificationTypes.RecoveryOptionsAvailable,
                 "Recovery options available",
                 "Replacement booking options are available for your booking.");
-        }
-
-        public async Task ResendRecoveryOptionsAvailableAsync(Guid recoveryId)
-        {
-            ValidateId(recoveryId, nameof(recoveryId), "RecoveryId");
-            var notification = await _notificationRepository.GetLatestByRecoveryAndTypeAsync(
-                recoveryId, (int)NotificationTypes.RecoveryOptionsAvailable);
-            if (notification == null)
-            {
-                await NotifyRecoveryOptionsAvailableAsync(recoveryId);
-                return;
-            }
-
-            try
-            {
-                await _hubContext.Clients
-                    .Group(notification.UserId.ToString())
-                    .SendAsync("ReceiveNotification", MapToDto(notification));
-            }
-            catch (Exception exception)
-            {
-                _logger.LogError(exception,
-                    "Failed to resend recovery notification {NotificationId} to user {UserId}.",
-                    notification.Id, notification.UserId);
-                throw;
-            }
         }
 
         public Task NotifyRecoveryAcceptedAsync(Guid recoveryId)
@@ -401,22 +391,22 @@ namespace SportManagement.Services.Implements
                 "Your booking recovery option has been accepted.");
         }
 
-        public Task NotifyRecoveryRejectedAsync(Guid recoveryId)
+        public Task NotifyRecoveryRejectedAsync(Guid recoveryId, decimal? refundAmount = null)
         {
             return NotifyRecoveryAsync(
                 recoveryId,
                 NotificationTypes.RecoveryRejected,
                 "Recovery rejected",
-                "Your booking recovery request has been rejected.");
+                "You rejected the replacement options, so your booking has been cancelled." + BuildRefundSentence(refundAmount));
         }
 
-        public Task NotifyRecoveryExpiredAsync(Guid recoveryId)
+        public Task NotifyRecoveryExpiredAsync(Guid recoveryId, decimal? refundAmount = null)
         {
             return NotifyRecoveryAsync(
                 recoveryId,
                 NotificationTypes.RecoveryExpired,
                 "Recovery expired",
-                "Your booking recovery request has expired.");
+                "No replacement option was selected before the booking start time, so your booking has been cancelled." + BuildRefundSentence(refundAmount));
         }
 
         private async Task NotifyRecoveryAsync(
@@ -501,6 +491,18 @@ namespace SportManagement.Services.Implements
         }
 
         // Feature
+        private static string BuildRefundSentence(decimal? refundAmount)
+        {
+            if (refundAmount is null)
+                return string.Empty;
+            return refundAmount.Value > 0m
+                ? $" A refund of {FormatMoney(refundAmount.Value)} is being returned to your original payment method."
+                : " No refund applies to this booking.";
+        }
+
+        private static string FormatMoney(decimal amount)
+            => decimal.Floor(amount).ToString("#,0", CultureInfo.InvariantCulture) + " VND";
+
         private static void ValidateId(Guid id, string parameterName, string displayName)
         {
             if (id == Guid.Empty)

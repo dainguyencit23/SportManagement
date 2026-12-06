@@ -90,8 +90,9 @@ namespace SportManagement.Services.Implements
             }
             else
             {
+                var refundAmount = await GetFullRefundAmountSafelyAsync(booking.Id);
                 await RefundSafelyAsync(booking.Id, null, RefundInitiatorType.CourtClosure, reason, $"recovery-cancel:{booking.Id:N}");
-                await NotifySafelyAsync(() => _notificationService.NotifyBookingCancelledAsync(booking.Id), "booking cancelled", outcome.RecoveryId);
+                await NotifySafelyAsync(() => _notificationService.NotifyBookingCancelledAsync(booking.Id, refundAmount), "booking cancelled", outcome.RecoveryId);
             }
             return new RecoveryOptionResponseDto
             {
@@ -267,8 +268,9 @@ namespace SportManagement.Services.Implements
                 CancelBooking(current.Booking!, cancellationReason);
                 await _context.SaveChangesAsync();
             });
+            var refundAmount = await GetFullRefundAmountSafelyAsync(booking.Id);
             var refundWarning = await RefundSafelyAsync(booking.Id, null, RefundInitiatorType.Recovery, cancellationReason, $"recovery-cancel:{booking.Id:N}");
-            await NotifySafelyAsync(() => _notificationService.NotifyRecoveryRejectedAsync(recoveryId), "rejected", recoveryId);
+            await NotifySafelyAsync(() => _notificationService.NotifyRecoveryRejectedAsync(recoveryId, refundAmount), "rejected", recoveryId);
             return Success(recoveryId, booking.Id, null, null,
                 refundWarning ?? "The recovery options were rejected, the booking was cancelled, and the refund has been requested.");
         }
@@ -318,6 +320,38 @@ namespace SportManagement.Services.Implements
             return _recoveryRepository.HasActiveRecoveryAsync(bookingId);
         }
 
+        public async Task<int> RetryMissingRefundsAsync(DateTime sinceUtc)
+        {
+            var bookingIds = await _context.Bookings
+                .AsNoTracking()
+                .Where(booking => booking.Status == BookingStatus.Cancelled
+                    && booking.CancelledAt >= sinceUtc
+                    && booking.CancellationReason != null
+                    && booking.CancellationReason.StartsWith(CancellationPrefix)
+                    && booking.Payments.Any(payment => payment.Status == PaymentStatus.Succeeded
+                        && payment.PaymentMethod == PaymentMethod.VNPay)
+                    && !_context.Refunds.Any(refund => refund.Payment!.BookingId == booking.Id
+                        && refund.IdempotencyKey != null
+                        && refund.IdempotencyKey.StartsWith("recovery-cancel:")))
+                .OrderByDescending(booking => booking.CancelledAt)
+                .Select(booking => booking.Id)
+                .Take(50)
+                .ToListAsync();
+
+            var created = 0;
+            foreach (var bookingId in bookingIds)
+            {
+                var key = $"recovery-cancel:{bookingId:N}";
+                if (await _refundService.GetNetPaidAsync(bookingId) <= 0m)
+                    continue;
+                if (await RefundSafelyAsync(bookingId, null, RefundInitiatorType.Recovery,
+                        "Refund for a booking cancelled by booking recovery.", key) == null)
+                    created++;
+            }
+
+            return created;
+        }
+
         private async Task<bool> ExpireRecoveryAsync(Guid recoveryId, DateTime currentTime)
         {
             var (expired, bookingId) = await ExecuteSerializableTransactionAsync<(bool Expired, Guid? BookingId)>(async () =>
@@ -351,8 +385,9 @@ namespace SportManagement.Services.Implements
                 return true;
             }
 
+            var refundAmount = await GetFullRefundAmountSafelyAsync(bookingId.Value);
             await RefundSafelyAsync(bookingId.Value, null, RefundInitiatorType.Recovery, "The recovery offer expired before a replacement was selected.", $"recovery-cancel:{bookingId.Value:N}");
-            await NotifySafelyAsync(() => _notificationService.NotifyRecoveryExpiredAsync(recoveryId), "expired", recoveryId);
+            await NotifySafelyAsync(() => _notificationService.NotifyRecoveryExpiredAsync(recoveryId, refundAmount), "expired", recoveryId);
             return true;
         }
 
@@ -386,6 +421,19 @@ namespace SportManagement.Services.Implements
             catch (Exception exception)
             {
                 _logger.LogWarning(exception, "Could not mark recovery option {OptionId} as Unavailable.", optionId);
+            }
+        }
+
+        private async Task<decimal?> GetFullRefundAmountSafelyAsync(Guid bookingId)
+        {
+            try
+            {
+                return decimal.Floor(Math.Max(await _refundService.GetNetPaidAsync(bookingId), 0m));
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "Could not read the refund amount of booking {BookingId}.", bookingId);
+                return null;
             }
         }
 
@@ -540,7 +588,7 @@ namespace SportManagement.Services.Implements
                 {
                     _logger.LogError(rollbackException, "Rollback failed while handling a recovery operation failure.");
                 }
-
+                _context.ChangeTracker.Clear();
                 if (ContainsSqlServerDeadlock(exception))
                     throw new ConcurrencyConflictException("The recovery operation conflicted with another database transaction. Please retry the request.", exception);
                 throw;
