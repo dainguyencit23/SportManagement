@@ -18,26 +18,22 @@ namespace SportManagement.Models
         BookingCancelled = 4,
         BookingCompleted = 5,
         BookingNoShow = 6,
-
         PaymentSucceeded = 7,
         PaymentFailed = 8,
         RefundProcessed = 9,
         RefundFailed = 10,
-
         RecoveryCreated = 11,
         RecoveryOptionsAvailable = 12,
         RecoveryAccepted = 13,
         RecoveryRejected = 14,
         RecoveryExpired = 15,
-
         RegistrationSucceeded = 16,
         SportCenterSuspended = 17,
-        SportCenterReactivated = 21,
-
-
-        OwnerApproved = 18,
-        OwnerRejected = 19,
-        BookingsCancelledBySuspension = 20
+        SportCenterReactivated = 18,
+        OwnerApproved = 19,
+        OwnerRejected = 20,
+        BookingsCancelledBySuspension = 21,
+        RefundApprovalRequested = 22
     }
 
     public class Notifications
