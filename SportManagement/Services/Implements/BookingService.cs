@@ -1,4 +1,6 @@
+using System.Data;
 using System.Security.Cryptography;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using SportManagement.Data;
@@ -29,9 +31,7 @@ namespace SportManagement.Services.Implements
         private readonly IBookingExtraService _bookingExtraService;
         private readonly INotificationService _notificationService;
         private readonly IRefundService _refundService;
-        private readonly IRecoveryClosureService _recoveryClosureService;
         private readonly AppDbContext _context;
-        private readonly IUnitOfWork _unitOfWork;
         private readonly ILogger<BookingService> _logger;
         private readonly PaymentOptions _paymentOptions;
         private const int UnpaidPendingGraceMinutes = 5;
@@ -48,9 +48,7 @@ namespace SportManagement.Services.Implements
             _bookingExtraService = bookingExtraService;
             _notificationService = notificationService;
             _refundService = refundService;
-            _recoveryClosureService = recoveryClosureService;
             _context = context;
-            _unitOfWork = unitOfWork;
             _logger = logger;
             _paymentOptions = paymentOptions.Value;
         }
@@ -468,7 +466,6 @@ namespace SportManagement.Services.Implements
             if (booking.Status == BookingStatus.Cancelled)
             {
                 EnsureMatchingCancellationPrefix(booking, prefix);
-                await _recoveryClosureService.CloseForBookingAsync(bookingId);
                 await RetryRefundIfNeededAsync(booking, requesterId, cancellationKind);
                 return await GetBookingDetailAsync(bookingId, requesterId);
             }
@@ -585,17 +582,17 @@ namespace SportManagement.Services.Implements
             if (cancellationKind == CancellationKind.Owner && booking.Status != BookingStatus.Confirmed)
                 throw new InvalidOperationException("Only Confirmed bookings can be cancelled by the owner. Reject a Pending booking instead.");
 
-            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed or BookingStatus.RecoveryRequired))
-                throw new InvalidOperationException("Only Pending, Confirmed, or RecoveryRequired bookings can be cancelled.");
+            if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
+                throw new InvalidOperationException("Only Pending or Confirmed bookings can be cancelled.");
         }
 
-        private void EnsureFirstSlotHasNotStarted(Bookings booking)
+        private static void EnsureFirstSlotHasNotStarted(Bookings booking)
         {
             if (HasFirstSlotStarted(booking))
                 throw new InvalidOperationException("The booking cannot be cancelled after its first slot has started.");
         }
 
-        private bool HasFirstSlotStarted(Bookings booking)
+        private static bool HasFirstSlotStarted(Bookings booking)
         {
             return AppTime.Now >= GetBookingStartTime(booking);
         }
@@ -664,9 +661,25 @@ namespace SportManagement.Services.Implements
             Rejection
         }
 
-        private Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation) =>
-            ServiceExecutionHelpers.ExecuteSerializableTransactionAsync(
-                _unitOfWork, operation, "booking");
+        private async Task<T> ExecuteSerializableTransactionAsync<T>(Func<Task<T>> operation)
+        {
+            await using var transaction = await _context.Database.BeginTransactionAsync(IsolationLevel.Serializable);
+            try
+            {
+                var result = await operation();
+                await transaction.CommitAsync();
+                return result;
+            }
+            catch (Exception exception)
+            {
+                try
+                {
+                    await transaction.RollbackAsync();
+                }
+                catch (Exception rollbackException)
+                {
+                    _logger.LogError(rollbackException, "Rollback failed while handling a booking operation failure.");
+                }
 
                 if (ContainsSqlServerDeadlock(exception))
                     throw new ConcurrencyConflictException("The booking operation conflicted with another database transaction. Please retry the request.", exception);
@@ -706,14 +719,14 @@ namespace SportManagement.Services.Implements
         private static void EnsurePlayerOwnsBooking(Bookings booking, Guid userId)
         {
             if (booking.UserId != userId)
-                throw new UnauthorizedAccessException("Only the booking's player can perform this operation.");
+                throw new InvalidOperationException("Only the booking's player can perform this operation.");
         }
 
         private static void EnsureOwnerAuthorization(Bookings booking, Guid ownerId)
         {
             ValidateId(ownerId, nameof(ownerId));
             if (booking.Field?.SportCenter?.OwnerId != ownerId)
-                throw new UnauthorizedAccessException("Only the sport-center owner can perform this operation.");
+                throw new InvalidOperationException("Only the sport-center owner can perform this operation.");
         }
 
         private static void EnsurePending(Bookings booking)
@@ -722,13 +735,13 @@ namespace SportManagement.Services.Implements
                 throw new InvalidOperationException("Only Pending bookings can be updated.");
         }
 
-        private void EnsureBookingHasEnded(Bookings booking)
+        private static void EnsureBookingHasEnded(Bookings booking)
         {
             if (AppTime.Now <= GetBookingEndTime(booking))
                 throw new InvalidOperationException("The booking cannot be completed until its last slot has ended.");
         }
 
-        private void EnsureBookingHasNotEnded(Bookings booking)
+        private static void EnsureBookingHasNotEnded(Bookings booking)
         {
             if (AppTime.Now > GetBookingEndTime(booking))
                 throw new InvalidOperationException("The booking's last slot has already ended.");
@@ -862,10 +875,11 @@ namespace SportManagement.Services.Implements
 
         private static List<(Guid ServiceId, int Quantity)> NormalizeServiceQuantities(IEnumerable<Guid> serviceIds, IEnumerable<BookingServiceItemDto>? services)
         {
-            var lines = serviceIds.Select(id => (ServiceId: id, Quantity: 1)).ToList();
-            if (services != null)
-                lines.AddRange(services.Select(item => (item.ServiceId, item.Quantity)));
-            if (lines.Any(line => line.ServiceId == Guid.Empty))
+            var hasLegacyIds = serviceIds.Any();
+            var hasServices = services != null && services.Any();
+            if (hasLegacyIds && hasServices)
+                throw new ArgumentException("Send either Services or ServiceIds, not both.", nameof(services));
+            var lines = hasServices ? services!.Select(item => (ServiceId: item.ServiceId, Quantity: item.Quantity)).ToList() : serviceIds.Select(id => (ServiceId: id, Quantity: 1)).ToList(); if (lines.Any(line => line.ServiceId == Guid.Empty))
                 throw new ArgumentException("Service IDs must not contain empty GUIDs.", nameof(serviceIds));
             if (lines.Any(line => line.Quantity <= 0))
                 throw new ArgumentException("Service quantities must be greater than zero.", nameof(services));
