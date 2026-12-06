@@ -6,22 +6,12 @@ namespace SportManagement.Services.Interfaces
 {
     public interface IRecoveryOptionService
     {
-        //phương án thay thế
-        Task<RecoveryOptionResponseDto> GetOffersAsync(Guid userId, Guid recoveryId);
-        Task<RecoveryOptionResponseDto?> GetOffersByBookingAsync(Guid userId, Guid bookingId);
-        Task<RecoveryResultDto> AcceptOptionAsync(Guid userId, AcceptRecoveryDto request, string clientIp);
-        Task<RecoveryResultDto> RejectRecoveryAsync(Guid userId, RejectRecoveryDto request);
-        Task<bool> ResendRecoveryOptionsNotificationAsync(Guid userId, Guid recoveryId);
-        Task<bool> HandlePaymentResultAsync(Guid paymentId);
-        Task<int> ReconcileRecoveryPaymentsAsync();
-
-        // Dành cho BookingRecoveryService khi khởi tạo recovery:
-        // Rating trung bình của các trung tâm Active (tải một lần cho cả đợt)
-        Task<Dictionary<Guid, double?>> LoadCenterRatingsAsync();
-        // Tìm sân/slot thay thế, lọc, chấm điểm, tính giá và dựng danh sách option (chưa lưu).
-        // Trả về danh sách rỗng nếu không có ứng viên.
-        Task<List<RecoveryOptions>> CreateOptionsAsync(
-            Guid recoveryId, Bookings booking, Fields originalField, IReadOnlyList<Guid> slotIds,
-            DateOnly bookingDate, Dictionary<Guid, double?> ratings);
+        Task<IEnumerable<RecoveryOptionDto>> GenerateOptionsAsync(BookingRecoveries recovery, RecoverySearchCriteriaDto criteria);
+        Task<IEnumerable<RecoveryOptionDto>> SearchAsync(Guid recoveryId, RecoverySearchCriteriaDto criteria);
+        Task<RecoveryOptionDto?> GetByIdAsync(Guid recoveryId, Guid optionId);
+        Task<bool> BelongsToRecoveryAsync(Guid recoveryId, Guid optionId);
+        Task<bool> IsSelectableAsync(Guid recoveryId, Guid optionId);
+        Task<decimal> CalculateScoreAsync(Guid optionId, RecoverySearchCriteriaDto criteria);
+        Task ExpireOptionsAsync(Guid recoveryId, DateTime currentTime);
     }
 }

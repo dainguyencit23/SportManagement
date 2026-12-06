@@ -1,31 +1,21 @@
 using Microsoft.Extensions.Options;
 using SportManagement.Services.Interfaces;
+using SportManagement.Extensions;
 
 namespace SportManagement.Services.BackgroundJobs;
 
-/// <summary>Runs payment, refund, and pending-booking maintenance independently on configured intervals.</summary>
 public sealed class BackgroundJobsService : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly BackgroundJobsOptions _options;
     private readonly ILogger<BackgroundJobsService> _logger;
-
-    /// <summary>Initializes the background jobs with validated options and scoped service access.</summary>
-    /// <param name="scopeFactory">Creates a fresh dependency-injection scope for each tick.</param>
-    /// <param name="options">The validated background-job configuration.</param>
-    /// <param name="logger">The logger used for job progress and failures.</param>
-    public BackgroundJobsService(
-        IServiceScopeFactory scopeFactory,
-        IOptions<BackgroundJobsOptions> options,
-        ILogger<BackgroundJobsService> logger)
+    public BackgroundJobsService(IServiceScopeFactory scopeFactory, IOptions<BackgroundJobsOptions> options, ILogger<BackgroundJobsService> logger)
     {
         _scopeFactory = scopeFactory;
         _options = options.Value;
         _options.Validate();
         _logger = logger;
     }
-
-    /// <inheritdoc />
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         if (!_options.Enabled)
@@ -33,25 +23,17 @@ public sealed class BackgroundJobsService : BackgroundService
             _logger.LogInformation("Background jobs are disabled by configuration.");
             return;
         }
-
         try
         {
             await Task.Delay(TimeSpan.FromSeconds(_options.InitialDelaySeconds), stoppingToken);
-            await Task.WhenAll(
-                RunLoopAsync("PaymentExpiry", _options.PaymentExpiryIntervalSeconds, RunPaymentExpiryAsync, stoppingToken),
-                RunLoopAsync("RefundReconciliation", _options.RefundReconciliationIntervalSeconds, RunRefundReconciliationAsync, stoppingToken),
-                RunLoopAsync("BookingExpiry", _options.BookingExpiryIntervalSeconds, RunBookingExpiryAsync, stoppingToken));
+            await Task.WhenAll(RunLoopAsync("PaymentExpiry", _options.PaymentExpiryIntervalSeconds, RunPaymentExpiryAsync, stoppingToken), RunLoopAsync("RefundReconciliation", _options.RefundReconciliationIntervalSeconds, RunRefundReconciliationAsync, stoppingToken), RunLoopAsync("BookingExpiry", _options.BookingExpiryIntervalSeconds, RunBookingExpiryAsync, stoppingToken), RunLoopAsync("RecoveryExpiry", _options.RecoveryExpiryIntervalSeconds, RunRecoveryExpiryAsync, stoppingToken), RunLoopAsync("HoldExpiry", _options.HoldExpiryIntervalSeconds, RunHoldExpiryAsync, stoppingToken));
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
     }
 
-    private async Task RunLoopAsync(
-        string jobName,
-        int intervalSeconds,
-        Func<IServiceScope, CancellationToken, Task<int>> runJobAsync,
-        CancellationToken stoppingToken)
+    private async Task RunLoopAsync(string jobName, int intervalSeconds, Func<IServiceScope, CancellationToken, Task<int>> runJobAsync, CancellationToken stoppingToken)
     {
         while (!stoppingToken.IsCancellationRequested)
         {
@@ -72,7 +54,6 @@ public sealed class BackgroundJobsService : BackgroundService
             {
                 _logger.LogError(exception, "Background job {JobName} tick failed; the loop will continue.", jobName);
             }
-
             try
             {
                 await Task.Delay(TimeSpan.FromSeconds(intervalSeconds), stoppingToken);
@@ -111,5 +92,19 @@ public sealed class BackgroundJobsService : BackgroundService
     {
         stoppingToken.ThrowIfCancellationRequested();
         return scope.ServiceProvider.GetRequiredService<IBookingService>().ExpireUnpaidPendingAsync();
+    }
+
+    private async Task<int> RunRecoveryExpiryAsync(IServiceScope scope, CancellationToken stoppingToken)
+    {
+        stoppingToken.ThrowIfCancellationRequested();
+        await scope.ServiceProvider.GetRequiredService<IBookingRecoveryService>().ExpireRecoveriesAsync(AppTime.Now);
+        return 0;
+    }
+
+    private async Task<int> RunHoldExpiryAsync(IServiceScope scope, CancellationToken stoppingToken)
+    {
+        stoppingToken.ThrowIfCancellationRequested();
+        await scope.ServiceProvider.GetRequiredService<IHoldSlotService>().ReleaseExpiredAsync(DateTime.UtcNow);
+        return 0;
     }
 }

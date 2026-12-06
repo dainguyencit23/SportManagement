@@ -1,18 +1,17 @@
-﻿using SportManagement.DTOs.BookingRecoveries.Responses;
-using SportManagement.DTOs.Fields.Requests;
-using SportManagement.DTOs.Fields.Responses;
+using SportManagement.DTOs.BookingRecoveries.Requests;
+using SportManagement.DTOs.BookingRecoveries.Responses;
+using SportManagement.Models;
 
 namespace SportManagement.Services.Interfaces
 {
     public interface IBookingRecoveryService
     {
-        Task<CloseFieldResultDto> CloseFieldAsync(Guid ownerId, CloseFieldDto request);
-        //tìm phương án thay thế
-        Task<RecoveryResultDto> FindReplacementOptionsAsync(Guid ownerId, Guid bookingId, string reason);
-        // Xem / chấp nhận phương án thay thế: xem IRecoveryOptionService
-        Task<int> ExpireOverdueRecoveriesAsync();
-        // Job: thử lại hoàn tiền cho booking đã bị recovery hủy mà tiền chưa được hoàn đủ (lỗi mạng, crash...).
-        // Dùng lại đúng idempotency key của lần đầu. Trả về số booking đã hoàn đủ tiền trong lượt này.
-        Task<int> RetryPendingRefundsAsync();
+        Task<RecoveryOptionResponseDto> CreateRecoveryAsync(Guid userId, CreateBookingRecoveryDto request);
+        Task<RecoveryOptionResponseDto?> GetRecoveryOptionsAsync(Guid recoveryId, Guid userId, RecoverySearchCriteriaDto criteria);
+        Task<RecoveryResultDto> AcceptAsync(Guid userId, AcceptRecoveryDto request);
+        Task<RecoveryResultDto> RejectAsync(Guid userId, RejectRecoveryDto request);
+        Task<BookingRecoveries?> GetByIdAsync(Guid recoveryId, Guid userId);
+        Task ExpireRecoveriesAsync(DateTime currentTime);
+        Task<bool> HasActiveRecoveryAsync(Guid bookingId);
     }
 }
