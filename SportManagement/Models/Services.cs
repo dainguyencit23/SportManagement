@@ -21,6 +21,9 @@ namespace SportManagement.Models
         public string? Description { get; set; }
         public ServiceStatus Status { get; set; } = ServiceStatus.Active;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public Guid? SportCenterId { get; set; }
+        public virtual SportCenters? SportCenter { get; set; }
+        public virtual ICollection<FieldServices> FieldServices { get; set; } = new List<FieldServices>();
         public virtual ICollection<BookingServices> BookingServices { get; set; } = new List<BookingServices>();
     }
 }

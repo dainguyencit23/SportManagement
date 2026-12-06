@@ -12,5 +12,8 @@ namespace SportManagement.DTOs.Services
         public string? Type { get; set; }
         public string? Description { get; set; }
         public ServiceStatus Status { get; set; } = ServiceStatus.Active;
+        [Required(ErrorMessage = "Sport center is required")]
+        public Guid SportCenterId { get; set; }
+        public List<Guid>? FieldIds { get; set; }
     }
 }

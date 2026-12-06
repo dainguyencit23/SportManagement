@@ -5,6 +5,7 @@
         public Guid Id { get; set; }
         public string CenterName { get; set; } = string.Empty;
         public string Address { get; set; } = string.Empty;
+        public string FullAddress { get; set; } = string.Empty;
         public string? Description { get; set; }
         public int Status { get; set; }
         public string? ImageUrl { get; set; }

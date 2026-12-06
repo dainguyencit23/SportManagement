@@ -26,6 +26,8 @@ namespace SportManagement.Models
         public string? Description { get; set; }
         public SportCenterStatus Status { get; set; } = SportCenterStatus.Active;
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+        public string? WardCode { get; set; }
+        public virtual Ward? Ward { get; set; }
         public virtual ICollection<SportCenterImages> Images { get; set; } = new List<SportCenterImages>();
         public virtual ICollection<Fields> Fields { get; set; } = new List<Fields>();
         public virtual ICollection<Reviews> Reviews { get; set; } = new List<Reviews>();

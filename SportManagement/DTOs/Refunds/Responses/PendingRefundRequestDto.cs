@@ -1,6 +1,5 @@
 namespace SportManagement.DTOs.Refunds.Responses
 {
-    // ADDED: Pending refund details for an owner.
     public class PendingRefundRequestDto
     {
         public Guid RefundId { get; set; }
@@ -11,5 +10,7 @@ namespace SportManagement.DTOs.Refunds.Responses
         public DateTime CreatedAt { get; set; }
         public string? PlayerName { get; set; }
         public DateOnly? BookingDate { get; set; }
+        public SportManagement.Models.RefundStatus Status { get; set; }
+        public string? GatewayResponseCode { get; set; }
     }
 }

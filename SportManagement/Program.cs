@@ -6,17 +6,19 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SportManagement.Data;
 using SportManagement.Hubs;
+using SportManagement.Middlewares;
 using SportManagement.Models;
 using SportManagement.Repositories.Implements;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Implements;
+using SportManagement.Services.Implements0;
 using SportManagement.Services.Interfaces;
 using System.Security.Claims;
 using System.Text;
+using System.Threading.RateLimiting;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// RULE: Development keeps the existing Mock-only provider behavior; other environments use the unavailable adapter.
 var paymentGatewayProvider = builder.Configuration["PaymentGateway:Provider"] ?? "Mock";
 var useMockPaymentGateway = builder.Environment.IsDevelopment();
 if (useMockPaymentGateway && string.Equals(paymentGatewayProvider, "VnPaySandbox", StringComparison.OrdinalIgnoreCase))
@@ -80,8 +82,8 @@ builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IFavoriteService, FavoriteService>();
 builder.Services.AddScoped<IBookingSlotService, BookingSlotService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
-// ADDED: Registers the temporary slot-hold service.
 builder.Services.AddScoped<IHoldSlotService, HoldSlotService>();
 builder.Services.AddScoped<IPricingService, PricingService>();
 builder.Services.AddScoped<IBookingExtraService, BookingExtraService>();
@@ -96,7 +98,6 @@ builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.Configure<PaymentOptions>(
     builder.Configuration.GetSection(PaymentOptions.SectionName));
 
-// ADDED: Registers the singleton mock transaction store and adapter; the mock page is discovered by existing MapControllers.
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<InMemoryGatewayTransactionStore>();
 builder.Services.AddSingleton<MockVnPayGateway>();
@@ -110,8 +111,14 @@ else
 }
 
 builder.Services.AddScoped<ISportCenterService, SportCenterService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IAdminUnitService, AdminUnitService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
-builder.Services.AddScoped<IRecoveryService, RecoveryService>();
+builder.Services.AddScoped<IRecoveryOptionService, RecoveryOptionService>();
+builder.Services.AddScoped<IBookingRecoveryService, BookingRecoveryService>();
+builder.Services.AddScoped<IReviewService, ReviewService>();
+builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
+builder.Services.AddScoped<ITimeSlotService, TimeSlotService>();
 
 // Email configuration
 builder.Services.Configure<EmailOptions>(
@@ -143,6 +150,9 @@ else
 builder.Services.AddSignalR();
 // Add services to the container.
 builder.Services.AddControllers();
+// ADDED: Turns service exceptions into ProblemDetails responses with the right status code (404, 400, 403, 409...).
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
 // Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
 //builder.Services.AddSwaggerGen();
@@ -227,6 +237,18 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     };
 });
 builder.Services.AddAuthorization();
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    options.AddPolicy("account-lookup", httpContext => RateLimitPartition.GetFixedWindowLimiter(
+        httpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 30,
+            Window = TimeSpan.FromMinutes(1),
+            QueueLimit = 0
+        }));
+});
 var app = builder.Build();
 if (!useMockPaymentGateway)
     app.Logger.LogWarning("No production payment gateway is configured; payments are unavailable in this environment.");
@@ -240,8 +262,9 @@ using (var scope = app.Services.CreateScope())
     Console.WriteLine(connected
         ? "DATABASE CONNECTED SUCCESSFULLY!"
         : "DATABASE CONNECTION FAILED!");
+
 }
-// Configure the HTTP request pipeline.
+app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -250,6 +273,7 @@ if (app.Environment.IsDevelopment())
 app.UseHttpsRedirection();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
 app.Run();
