@@ -6,10 +6,6 @@ using ServiceEntity = SportManagement.Models.Services;
 
 namespace SportManagement.Data;
 
-// Sample data for development and demos. It runs once: only while the database has no sport center and
-// none of the sample accounts exists. Everything is saved in one SaveChanges, so it is all-or-nothing.
-// Booking dates are relative to the day the seeder runs, so there are always past and upcoming bookings.
-// Hold slots are not seeded: they expire within minutes and the background job releases them.
 public static partial class DbSeeder
 {
     private const string DefaultSamplePassword = "123";
