@@ -217,6 +217,18 @@ namespace SportManagement.Repositories.Implements
             await _context.SaveChangesAsync();
         }
 
+        public async Task AddImagesAsync(IEnumerable<SportCenterImages> images)
+        {
+            await _context.SportCenterImages.AddRangeAsync(images);
+            await _context.SaveChangesAsync();
+        }
+
+        public async Task UpdateImageAsync(SportCenterImages image)
+        {
+            _context.SportCenterImages.Update(image);
+            await _context.SaveChangesAsync();
+        }
+
         public async Task<bool> DeleteImageAsync(Guid imageId, Guid sportCenterId)
         {
             var image = await _context.SportCenterImages.FirstOrDefaultAsync(i => i.Id == imageId && i.SportCenterId == sportCenterId);

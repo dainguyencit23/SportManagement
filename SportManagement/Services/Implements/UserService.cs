@@ -22,14 +22,59 @@ namespace SportManagement.Services.Implements
         private readonly IUserRepository _userRepo;
         private readonly INotificationService _notificationService;
         private readonly IBookingRepository _bookingRepo;
+        private readonly IFileStorage _fileStorage;
         private readonly ILogger<UserService> _logger;
 
-        public UserService(IUserRepository userRepo, INotificationService notificationService, IBookingRepository bookingRepo, ILogger<UserService> logger)
+        public UserService(IUserRepository userRepo, INotificationService notificationService, IBookingRepository bookingRepo, IFileStorage fileStorage, ILogger<UserService> logger)
         {
             _userRepo = userRepo;
             _notificationService = notificationService;
             _bookingRepo = bookingRepo;
+            _fileStorage = fileStorage;
             _logger = logger;
+        }
+
+        public async Task<UserResponseDto> UpdateAvatarAsync(Guid userId, IFormFile file)
+        {
+            var user = await _userRepo.GetByIdAsync(userId) ?? throw new KeyNotFoundException("User not found.");
+
+            var validated = await ImageFileRules.ValidateAsync(file);
+            string newUrl;
+            await using (validated.Content)
+            {
+                newUrl = await _fileStorage.SaveAsync(validated.Content, "avatars", validated.Extension);
+            }
+
+            var oldUrl = user.AvatarUrl;
+            user.AvatarUrl = newUrl;
+            user.UpdatedAt = DateTime.UtcNow;
+            try
+            {
+                await _userRepo.UpdateAsync(user);
+            }
+            catch
+            {
+                await _fileStorage.DeleteAsync(newUrl);
+                throw;
+            }
+
+            await _fileStorage.DeleteAsync(oldUrl);
+            return MapToDto(user);
+        }
+
+        public async Task<UserResponseDto> RemoveAvatarAsync(Guid userId)
+        {
+            var user = await _userRepo.GetByIdAsync(userId) ?? throw new KeyNotFoundException("User not found.");
+            var oldUrl = user.AvatarUrl;
+            if (oldUrl == null)
+                return MapToDto(user);
+
+            user.AvatarUrl = null;
+            user.UpdatedAt = DateTime.UtcNow;
+            await _userRepo.UpdateAsync(user);
+
+            await _fileStorage.DeleteAsync(oldUrl);
+            return MapToDto(user);
         }
 
         public async Task<UserResponseDto?> GetByIdAsync(Guid userId)
@@ -105,6 +150,8 @@ namespace SportManagement.Services.Implements
                 newAvatar = avatar.Length == 0 ? null : avatar;
             }
 
+            var oldAvatar = user.AvatarUrl;
+
             user.Name = name;
             user.PhoneNumber = newPhone;
             user.AvatarUrl = newAvatar;
@@ -118,6 +165,9 @@ namespace SportManagement.Services.Implements
             {
                 throw new InvalidOperationException("Phone number is already registered.");
             }
+
+            if (!string.Equals(oldAvatar, newAvatar, StringComparison.Ordinal))
+                await _fileStorage.DeleteAsync(oldAvatar);
 
             return MapToDto(user);
         }
@@ -188,6 +238,8 @@ namespace SportManagement.Services.Implements
             user.ResetCodeExpiresAt = null;
             user.ResetCodeAttempts = 0;
 
+            var oldAvatar = user.AvatarUrl;
+
             user.Email = $"deleted_{user.Id:N}@deleted.invalid";
             user.PhoneNumber = null;
             user.AvatarUrl = null;
@@ -195,6 +247,7 @@ namespace SportManagement.Services.Implements
             user.UpdatedAt = DateTime.UtcNow;
 
             await _userRepo.UpdateAsync(user);
+            await _fileStorage.DeleteAsync(oldAvatar);
         }
 
         public async Task<bool> IsEmailAvailableAsync(string email, Guid? excludeUserId = null)
@@ -280,7 +333,7 @@ namespace SportManagement.Services.Implements
                 Id = user.Id,
                 Name = user.Name ?? string.Empty,
                 Email = user.Email,
-                PhoneNumber = user.PhoneNumber ?? string.Empty,
+                PhoneNumber = user.PhoneNumber,
                 AvatarUrl = user.AvatarUrl,
                 Status = user.Status?.ToString() ?? string.Empty,
                 Roles = user.UserRoles

@@ -119,6 +119,11 @@ builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
 builder.Services.AddScoped<ITimeSlotService, TimeSlotService>();
 
+// Uploaded images (sport center photos, avatars) are stored on disk under FileStorage:RootPath.
+builder.Services.Configure<FileStorageOptions>(
+    builder.Configuration.GetSection(FileStorageOptions.SectionName));
+builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
+
 // Email configuration
 builder.Services.Configure<EmailOptions>(
     builder.Configuration.GetSection("Email"));
@@ -161,7 +166,7 @@ builder.Services.AddSwaggerGen(c =>
 {
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Nhập JWT token vào đây (dạng: Bearer {token})",
+        Description = "Dán accessToken từ /api/auth/login vào đây, KHÔNG gõ chữ \"Bearer\" (Swagger tự thêm).",
         Name = "Authorization",
         In = ParameterLocation.Header,
         Type = SecuritySchemeType.Http,
@@ -273,6 +278,18 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 app.UseHttpsRedirection();
+
+// Serves uploaded files at FileStorage:RequestPath (default /uploads).
+var fileStorageOptions = app.Configuration.GetSection(FileStorageOptions.SectionName).Get<FileStorageOptions>() ?? new FileStorageOptions();
+var uploadsRoot = fileStorageOptions.ResolveRoot(app.Environment.ContentRootPath);
+Directory.CreateDirectory(uploadsRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsRoot),
+    RequestPath = fileStorageOptions.NormalizedRequestPath,
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff"
+});
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
