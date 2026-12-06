@@ -45,12 +45,20 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             problem.Extensions["exceptionMessage"] = exception.Message;
         }
         httpContext.Response.StatusCode = statusCode;
-        return await _problemDetailsService.TryWriteAsync(new ProblemDetailsContext
+        if (await _problemDetailsService.TryWriteAsync(new ProblemDetailsContext
         {
             HttpContext = httpContext,
             ProblemDetails = problem,
             Exception = exception
-        });
+        }))
+            return true;
+
+        // FIXED: The ProblemDetails writer refuses requests whose Accept header excludes JSON (Swagger sends
+        // "accept: text/plain"); the framework then wrote a generic 500 body under the real status code.
+        problem.Type ??= $"https://tools.ietf.org/html/rfc9110#section-15.{(statusCode >= 500 ? 6 : 5)}";
+        problem.Extensions["traceId"] = Activity.Current?.Id ?? httpContext.TraceIdentifier;
+        await httpContext.Response.WriteAsJsonAsync(problem, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json", cancellationToken);
+        return true;
     }
 
     private static (int StatusCode, string Title) Map(Exception exception, HttpContext httpContext)
