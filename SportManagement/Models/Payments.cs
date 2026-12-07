@@ -10,11 +10,9 @@ namespace SportManagement.Models
         Succeeded = 3,
         Failed = 4,
         Cancelled = 5,
-        // ASSUMPTION: no longer used. Refund state lives in Refunds.Status.
         RefundPending = 6,
         Refunded = 7,
         RefundFailed = 8,
-        // ADDED: Payment expiration state.
         Expired = 9
     }
 
@@ -22,7 +20,6 @@ namespace SportManagement.Models
     {
         Cash = 1,
         BankTransfer = 2,
-        // ADDED: VNPay payment method.
         VNPay = 3
     }
 
@@ -41,9 +38,7 @@ namespace SportManagement.Models
         public decimal Amount { get; set; }
         public PaymentMethod? PaymentMethod { get; set; }
         public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
-
         public DateTime? PaidAt { get; set; }
-        // ADDED: Expiration and gateway metadata.
         public DateTime? ExpiresAt { get; set; }
         [StringLength(100)]
         public string? GatewayTransactionNo { get; set; }

@@ -18,11 +18,8 @@ namespace SportManagement.Repositories.Implements
         {
             var query = _context.FavoriteSportCenters
                 .AsNoTracking()
-                .Where(f =>
-                    f.UserId == userId &&
-                    f.SportCenter!.Status == SportCenterStatus.Active)
+                .Where(f => f.UserId == userId && f.SportCenter!.Status == SportCenterStatus.Active)
                 .OrderByDescending(f => f.CreatedAt);
-
             return await ProjectItems(query).ToListAsync();
         }
 
@@ -31,20 +28,17 @@ namespace SportManagement.Repositories.Implements
             var query = _context.FavoriteSportCenters
                 .AsNoTracking()
                 .Where(f => f.Id == favoriteId && f.UserId == userId);
-
             return await ProjectItems(query).FirstOrDefaultAsync();
         }
 
         public async Task<FavoriteSportCenters?> GetByIdAndUserAsync(Guid favoriteId, Guid userId)
         {
-            return await _context.FavoriteSportCenters
-                .FirstOrDefaultAsync(f => f.Id == favoriteId && f.UserId == userId);
+            return await _context.FavoriteSportCenters.FirstOrDefaultAsync(f => f.Id == favoriteId && f.UserId == userId);
         }
 
         public async Task<bool> ExistsAsync(Guid userId, Guid sportCenterId)
         {
-            return await _context.FavoriteSportCenters
-                .AnyAsync(f => f.UserId == userId && f.SportCenterId == sportCenterId);
+            return await _context.FavoriteSportCenters.AnyAsync(f => f.UserId == userId && f.SportCenterId == sportCenterId);
         }
 
         public async Task<SportCenterStatus?> GetSportCenterStatusAsync(Guid sportCenterId)

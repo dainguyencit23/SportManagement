@@ -14,16 +14,16 @@ public sealed class BackgroundJobsOptions
     internal void Validate()
     {
         if (InitialDelaySeconds < 0)
-            throw new InvalidOperationException("BackgroundJobs:InitialDelaySeconds must not be negative.");
+            throw new InvalidOperationException("BackgroundJobs: InitialDelaySeconds must not be negative");
         if (PaymentExpiryIntervalSeconds <= 0)
-            throw new InvalidOperationException("BackgroundJobs:PaymentExpiryIntervalSeconds must be greater than zero.");
+            throw new InvalidOperationException("BackgroundJobs: PaymentExpiryIntervalSeconds must be greater than zero");
         if (RefundReconciliationIntervalSeconds <= 0)
-            throw new InvalidOperationException("BackgroundJobs:RefundReconciliationIntervalSeconds must be greater than zero.");
+            throw new InvalidOperationException("BackgroundJobs: RefundReconciliationIntervalSeconds must be greater than zero");
         if (BookingExpiryIntervalSeconds <= 0)
-            throw new InvalidOperationException("BackgroundJobs:BookingExpiryIntervalSeconds must be greater than zero.");
+            throw new InvalidOperationException("BackgroundJobs: BookingExpiryIntervalSeconds must be greater than zero");
         if (RecoveryExpiryIntervalSeconds <= 0)
-            throw new InvalidOperationException("BackgroundJobs:RecoveryExpiryIntervalSeconds must be greater than zero.");
+            throw new InvalidOperationException("BackgroundJobs: RecoveryExpiryIntervalSeconds must be greater than zero");
         if (HoldExpiryIntervalSeconds <= 0)
-            throw new InvalidOperationException("BackgroundJobs:HoldExpiryIntervalSeconds must be greater than zero.");
+            throw new InvalidOperationException("BackgroundJobs: HoldExpiryIntervalSeconds must be greater than zero");
     }
 }

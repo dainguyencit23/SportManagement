@@ -37,7 +37,6 @@ namespace SportManagement.Repositories.Implements
         {
             ValidatePagination(ref pageNumber, ref pageSize);
             var query = _context.Services.Where(s => s.Status == ServiceStatus.Active && s.SportCenterId != null);
-
             if (sportCenterId.HasValue)
                 query = query.Where(s => s.SportCenterId == sportCenterId.Value);
             var totalCount = await query.CountAsync();
@@ -169,9 +168,9 @@ namespace SportManagement.Repositories.Implements
         private static void ValidatePagination(ref int pageNumber, ref int pageSize)
         {
             if (pageNumber < 1)
-                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1");
             if (pageSize < 1 || pageSize > 100)
-                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100.");
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100");
         }
     }
 }

@@ -21,7 +21,7 @@ public sealed class TimeSlotsController : ControllerBase
         if (start is null && end is null)
             return Ok(await _timeSlotService.GetAllAsync());
         if (start is null || end is null)
-            return BadRequest(new { message = "Both start and end are required to filter by time range." });
+            return BadRequest(new { message = "Both start and end are required to filter by time range" });
         return Ok(await _timeSlotService.GetByTimeRangeAsync(start.Value, end.Value));
     }
 

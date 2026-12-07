@@ -20,12 +20,10 @@ public sealed class HoldSlotsController : ControllerBase
     }
 
     [HttpPost]
-    public async Task<ActionResult<HoldSlotResponseDto>> Create([FromBody] HoldSlotRequestDto request)
-        => Ok(await _holdSlotService.CreateAsync(User.GetUserId(), request));
+    public async Task<ActionResult<HoldSlotResponseDto>> Create([FromBody] HoldSlotRequestDto request) => Ok(await _holdSlotService.CreateAsync(User.GetUserId(), request));
 
     [HttpGet("mine")]
-    public async Task<ActionResult<IEnumerable<HoldSlotResponseDto>>> GetMine()
-        => Ok(await _holdSlotService.GetActiveByUserAsync(User.GetUserId()));
+    public async Task<ActionResult<IEnumerable<HoldSlotResponseDto>>> GetMine() => Ok(await _holdSlotService.GetActiveByUserAsync(User.GetUserId()));
 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Release(Guid id)

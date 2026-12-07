@@ -1,7 +1,6 @@
 ﻿using SportManagement.DTOs.Page;
 using SportManagement.DTOs.Services;
 using SportManagement.Models;
-
 namespace SportManagement.Services.Interfaces
 {
     public enum ServiceRemovalResult

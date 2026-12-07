@@ -29,7 +29,6 @@ namespace SportManagement.Services.Implements
             _logger = logger;
         }
 
-        // player
         public async Task<FieldResponseDto?> GetActiveByIdAsync(Guid fieldId)
         {
             var field = await _fieldRepository.GetByIdAsync(fieldId);
@@ -55,9 +54,7 @@ namespace SportManagement.Services.Implements
         public async Task<IEnumerable<FieldResponseDto>> GetByCenterForOwnerAsync(Guid sportCenterId, Guid ownerId)
         {
             await EnsureOwnerIsActiveAsync(ownerId);
-            _ = await _sportCenterRepository.GetByIdAndOwnerAsync(sportCenterId, ownerId)
-    ?? throw new KeyNotFoundException("Sport center not found or you do not own this center.");
-
+            _ = await _sportCenterRepository.GetByIdAndOwnerAsync(sportCenterId, ownerId) ?? throw new KeyNotFoundException("Sport center not found or you do not own this center");
             return (await _fieldRepository.GetByCenterAsync(sportCenterId))
                 .Where(f => f.Status != FieldStatus.Inactive)
                 .Select(f => ToDto(f))
@@ -75,12 +72,11 @@ namespace SportManagement.Services.Implements
         {
             ArgumentNullException.ThrowIfNull(request);
             await EnsureOwnerIsActiveAsync(ownerId);
-            _ = await _sportCenterRepository.GetByIdAndOwnerAsync(request.SportCenterId, ownerId)
-    ?? throw new KeyNotFoundException("Sport center not found or you do not own this center.");
+            _ = await _sportCenterRepository.GetByIdAndOwnerAsync(request.SportCenterId, ownerId) ?? throw new KeyNotFoundException("Sport center not found or you do not own this center");
             var (name, type) = ValidateFieldData(request.FieldName, request.FieldType, request.PricePerSlot);
             if (await _fieldRepository.NameExistsAsync(request.SportCenterId, name))
             {
-                throw new InvalidOperationException("A field with this name already exists in the sport center.");
+                throw new InvalidOperationException("A field with this name already exists in the sport center");
             }
             var entity = new Fields
             {
@@ -98,7 +94,7 @@ namespace SportManagement.Services.Implements
             }
             catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
             {
-                throw new InvalidOperationException("A field with this name already exists in the sport center.");
+                throw new InvalidOperationException("Field with this name already exists in the sport center");
             }
             return ToDto(entity);
         }
@@ -111,7 +107,7 @@ namespace SportManagement.Services.Implements
             var (name, type) = ValidateFieldData(request.FieldName, request.FieldType, request.PricePerSlot);
             if (await _fieldRepository.NameExistsAsync(field.SportCenterId, name, field.Id))
             {
-                throw new InvalidOperationException("A field with this name already exists in the sport center.");
+                throw new InvalidOperationException("Field with this name already exists in the sport center");
             }
             field.FieldName = name;
             field.FieldType = type;
@@ -122,7 +118,7 @@ namespace SportManagement.Services.Implements
             }
             catch (DbUpdateException ex) when (DbErrors.IsUniqueViolation(ex))
             {
-                throw new InvalidOperationException("A field with this name already exists in the sport center.");
+                throw new InvalidOperationException("Field with this name already exists in the sport center");
             }
             return ToDto(field);
         }
@@ -133,7 +129,7 @@ namespace SportManagement.Services.Implements
             var field = await GetOwnedFieldAsync(fieldId, ownerId);
             if (await _fieldRepository.HasUpcomingConfirmedBookingsAsync(field.Id))
             {
-                throw new InvalidOperationException("The field has upcoming Confirmed bookings and cannot be removed.");
+                throw new InvalidOperationException("Field has upcoming Confirmed bookings and cannot be removed");
             }
             await _fieldRepository.DeleteAsync(field.Id);
         }
@@ -144,13 +140,12 @@ namespace SportManagement.Services.Implements
             var normalizedReason = reason?.Trim() ?? string.Empty;
             if (normalizedReason.Length == 0 || normalizedReason.Length > MaxClosureReasonLength)
             {
-                throw new ArgumentException($"The closure reason must contain between 1 and {MaxClosureReasonLength} characters.", nameof(reason));
+                throw new ArgumentException($"Closure reason must contain between 1 and {MaxClosureReasonLength} characters", nameof(reason));
             }
-
             var field = await GetOwnedFieldAsync(fieldId, ownerId);
             if (field.Status != FieldStatus.Active)
             {
-                throw new InvalidOperationException("Only an Active field can be closed.");
+                throw new InvalidOperationException("Only active field can be closed");
             }
             field.Status = FieldStatus.Maintenance;
             await _fieldRepository.UpdateAsync(field);
@@ -177,7 +172,7 @@ namespace SportManagement.Services.Implements
                 catch (Exception ex)
                 {
                     result.Failed++;
-                    _logger.LogError(ex, "Booking recovery failed for booking {BookingId} while closing field {FieldId}.", bookingId, field.Id);
+                    _logger.LogError(ex, "Booking recovery failed for booking {BookingId} while closing field {FieldId}", bookingId, field.Id);
                 }
             }
             return result;
@@ -198,10 +193,9 @@ namespace SportManagement.Services.Implements
         {
             await EnsureOwnerIsActiveAsync(ownerId);
             var field = await GetOwnedFieldAsync(fieldId, ownerId);
-
             if (field.Status != FieldStatus.Maintenance)
             {
-                throw new InvalidOperationException("Only a field in Maintenance can be reactivated.");
+                throw new InvalidOperationException("Only field in maintenance can be reactivated");
             }
             field.Status = FieldStatus.Active;
             await _fieldRepository.UpdateAsync(field);
@@ -210,12 +204,10 @@ namespace SportManagement.Services.Implements
         private async Task<Fields> GetOwnedFieldAsync(Guid fieldId, Guid ownerId)
         {
             var field = await _fieldRepository.GetByIdAndOwnerAsync(fieldId, ownerId);
-
             if (field == null || field.Status == FieldStatus.Inactive)
             {
-                throw new KeyNotFoundException("Field not found or you do not own this field.");
+                throw new KeyNotFoundException("Field not found or access denied");
             }
-
             return field;
         }
 
@@ -225,20 +217,20 @@ namespace SportManagement.Services.Implements
             type = type?.Trim();
             if (string.IsNullOrEmpty(name))
             {
-                throw new ArgumentException("Field name is required.");
+                throw new ArgumentException("Field name is required");
             }
             if (string.IsNullOrEmpty(type))
             {
-                throw new ArgumentException("Field type is required.");
+                throw new ArgumentException("Field type is required");
             }
             if (price <= 0)
             {
-                throw new ArgumentException("Price per slot must be greater than zero.");
+                throw new ArgumentException("Price per slot must be greater than zero");
             }
             return (name, type);
         }
 
-        private Task EnsureOwnerIsActiveAsync(Guid ownerId) => RoleGuard.RequireActiveAsync(_userRepository, ownerId, "Owner", "Your account is not approved to manage fields.");
+        private Task EnsureOwnerIsActiveAsync(Guid ownerId) => RoleGuard.RequireActiveAsync(_userRepository, ownerId, "Owner", "Your account is not approved to manage fields");
 
         private static FieldResponseDto ToDto(Fields f)
         {

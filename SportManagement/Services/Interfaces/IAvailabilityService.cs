@@ -1,5 +1,4 @@
 using SportManagement.DTOs.Availability.Responses;
-
 namespace SportManagement.Services.Interfaces
 {
     public interface IAvailabilityService

@@ -1,14 +1,12 @@
 ﻿using SportManagement.DTOs.Page;
 using SportManagement.DTOs.SportCenters;
 using SportManagement.Models;
-
 namespace SportManagement.Services.Interfaces
 {
     public interface ISportCenterService
     {
         Task<SportCenterResponseDto?> GetActiveDetailAsync(Guid centerId);
         Task<PagedResultDto<SportCenterResponseDto>> SearchActiveAsync(string? keyword, PaginationParams parameters);
-
         Task<IEnumerable<SportCenterResponseDto>> GetByOwnerAsync(Guid ownerId);
         Task<SportCenterResponseDto?> GetOwnerDetailAsync(Guid centerId, Guid ownerId);
         Task<SportCenterResponseDto> CreateAsync(Guid ownerId, CreateSportCenterDto request);

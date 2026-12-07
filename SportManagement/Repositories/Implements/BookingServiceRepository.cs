@@ -47,7 +47,6 @@ namespace SportManagement.Repositories.Implements
             var bookingService = await _context.BookingServices.FirstOrDefaultAsync(bs => bs.Id == id);
             if (bookingService == null)
                 return;
-
             _context.BookingServices.Remove(bookingService);
             await _context.SaveChangesAsync();
         }
