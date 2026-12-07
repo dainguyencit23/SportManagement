@@ -41,13 +41,11 @@ GoogleCredential? firebaseCredential = null;
 
 if (!string.IsNullOrWhiteSpace(firebaseJson))
 {
-
-    firebaseCredential = CredentialFactory.FromJson<ServiceAccountCredential>(firebaseJson).ToGoogleCredential();
+    firebaseCredential = GoogleCredential.FromJson(firebaseJson);
 }
 else if (!string.IsNullOrWhiteSpace(firebasePath) && File.Exists(firebasePath))
 {
-
-    firebaseCredential = CredentialFactory.FromFile<ServiceAccountCredential>(firebasePath).ToGoogleCredential();
+    firebaseCredential = GoogleCredential.FromFile(firebasePath);
 }
 
 if (firebaseCredential != null && FirebaseApp.DefaultInstance == null)
@@ -147,12 +145,6 @@ else
 
 // signalR
 builder.Services.AddSignalR();
-var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() is { Length: > 0 } configuredOrigins ? configuredOrigins : new[] { "http://localhost:5173" };
-builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
-    .WithOrigins(corsOrigins)
-    .AllowAnyHeader()
-    .AllowAnyMethod()
-    .AllowCredentials()));
 // add services to the container.
 builder.Services.AddControllers();
 // turns service exceptions into status code (404, 400, 403, 409...).
@@ -263,7 +255,7 @@ app.UseStaticFiles(new StaticFileOptions
     RequestPath = fileStorageOptions.NormalizedRequestPath,
     OnPrepareResponse = ctx => ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff"
 });
-app.UseCors("Frontend");
+
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

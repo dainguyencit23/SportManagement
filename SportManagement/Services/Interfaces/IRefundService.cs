@@ -8,8 +8,7 @@ public interface IRefundService
 {
     Task<RefundDetailDto> CreateAsync(Guid? playerId, CreateRefundRequestDto request);
     Task<bool> CreateRecoveryRefundAsync(Guid bookingId, decimal amount, string reason, string idempotencyKey);
-    Task<bool> CreateRecoveryPaymentRefundAsync(
-        Guid paymentId, decimal amount, string reason, string idempotencyKey);
+    Task<bool> CreateRecoveryPaymentRefundAsync(Guid paymentId, decimal amount, string reason, string idempotencyKey);
     Task<int> RetryRecoveryRefundsAsync(int maxCount);
     Task<bool> HasRecoveryRefundAsync(string idempotencyKey);
     Task<RefundDetailDto> ApproveAsync(ApproveRefundDto request);

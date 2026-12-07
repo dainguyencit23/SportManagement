@@ -1,4 +1,5 @@
 ﻿using SportManagement.DTOs.Favorites.Responses;
+using SportManagement.DTOs.SportCenters;
 
 namespace SportManagement.DTOs.Favorites
 {
