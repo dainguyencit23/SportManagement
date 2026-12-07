@@ -1,8 +1,5 @@
 ﻿namespace SportManagement.Services.Interfaces
 {
-    /// <summary>
-    /// Operations shared by the recovery services (close expired recoveries, release claims, refund, notify safely).
-    /// </summary>
     public interface IRecoveryClosureService
     {
         // Close an expired recovery (idempotent): Expired + cancel the active booking + notify + refund.

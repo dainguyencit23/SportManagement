@@ -8,7 +8,6 @@ namespace SportManagement.Repositories.Implements
     public class HoldSlotRepository : IHoldSlotRepository
     {
         private readonly AppDbContext _context;
-
         public HoldSlotRepository(AppDbContext context)
         {
             _context = context;
@@ -24,7 +23,6 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(h => h.Id == id);
         }
 
-        /// <summary>Gets a hold and its slot details without tracking.</summary>
         public async Task<HoldSlot?> GetByIdNoTrackingAsync(Guid id)
         {
             return await _context.HoldSlots

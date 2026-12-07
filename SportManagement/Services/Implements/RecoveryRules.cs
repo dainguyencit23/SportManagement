@@ -2,9 +2,7 @@
 
 namespace SportManagement.Services.Implements
 {
-    /// <summary>
     /// Rules and pure functions shared by the recovery services (stateless, no DI dependencies).
-    /// </summary>
     internal static class RecoveryRules
     {
         public const string RecoveryCancellationPrefix = "[Recovery] ";
