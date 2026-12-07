@@ -97,6 +97,9 @@ namespace SportManagement.Services.Implements
             return new RecoveryOptionResponseDto
             {
                 RecoveryId = outcome.RecoveryId,
+                BookingId = booking.Id,
+                Reason = reason,
+                Status = outcome.Options.Count > 0 ? BookingRecoveryStatus.OptionsAvailable : BookingRecoveryStatus.Cancelled,
                 ExpiresAt = startTime,
                 Options = outcome.Options
             };
@@ -118,6 +121,9 @@ namespace SportManagement.Services.Implements
             return new RecoveryOptionResponseDto
             {
                 RecoveryId = recovery.Id,
+                BookingId = recovery.BookingId,
+                Reason = recovery.Reason,
+                Status = recovery.Status,
                 ExpiresAt = recovery.ExpiresAt!.Value,
                 Options = options.ToList()
             };
@@ -222,13 +228,17 @@ namespace SportManagement.Services.Implements
                 return Failure(recoveryId, booking.Id, optionId, difference, OptionUnavailableMessage);
             }
             var message = "Booking has been moved to the replacement field";
+            bool? refundCompleted = null;
             if (difference.Difference < 0m)
             {
                 var refundWarning = await RefundSafelyAsync(booking.Id, -difference.Difference, RefundInitiatorType.Recovery, "Recovery price difference", $"recovery-cheaper:{recoveryId:N}:{optionId:N}");
+                refundCompleted = refundWarning == null;
                 message = refundWarning ?? "Booking has been moved to the replacement field and the price difference refund has been requested";
             }
             await NotifySafelyAsync(() => _notificationService.NotifyRecoveryAcceptedAsync(recoveryId), "accepted", recoveryId);
-            return Success(recoveryId, booking.Id, optionId, difference, message);
+            var accepted = Success(recoveryId, booking.Id, optionId, difference, message);
+            accepted.RefundCompleted = refundCompleted;
+            return accepted;
         }
         public async Task<RecoveryResultDto> RejectAsync(Guid userId, RejectRecoveryDto request)
         {
@@ -264,7 +274,10 @@ namespace SportManagement.Services.Implements
             var refundAmount = await GetFullRefundAmountSafelyAsync(booking.Id);
             var refundWarning = await RefundSafelyAsync(booking.Id, null, RefundInitiatorType.Recovery, cancellationReason, $"recovery-cancel:{booking.Id:N}");
             await NotifySafelyAsync(() => _notificationService.NotifyRecoveryRejectedAsync(recoveryId, refundAmount), "rejected", recoveryId);
-            return Success(recoveryId, booking.Id, null, null, refundWarning ?? "Recovery options were rejected, the booking was cancelled, and the refund has been requested");
+            var rejected = Success(recoveryId, booking.Id, null, null, refundWarning ?? "Recovery options were rejected, the booking was cancelled, and the refund has been requested");
+            if (refundAmount > 0m)
+                rejected.RefundCompleted = refundWarning == null;
+            return rejected;
         }
 
         public async Task<BookingRecoveries?> GetByIdAsync(Guid recoveryId, Guid userId)
@@ -440,7 +453,7 @@ namespace SportManagement.Services.Implements
                 var completed = await _refundService.CreateRecoveryRefundAsync(bookingId, refundAmount, refundReason, idempotencyKey);
                 if (!completed)
                     _logger.LogWarning("Recovery refund {IdempotencyKey} for booking {BookingId} ({InitiatorType}) is not completed yet", idempotencyKey, bookingId, initiatorType);
-                return completed ? null : "Rooking was updated; Refund was created and is still being processed";
+                return completed ? null : "Booking was updated; Refund was created and is still being processed";
             }
             catch (Exception exception)
             {
@@ -473,7 +486,7 @@ namespace SportManagement.Services.Implements
         private static void EnsureOwner(Bookings booking, Guid ownerId)
         {
             if (booking.Field?.SportCenter?.OwnerId != ownerId)
-                throw new InvalidOperationException("Only sportcenter owner can perform this operation");
+                throw new UnauthorizedAccessException("Only sportcenter owner can perform this operation");
         }
 
         private static void EnsurePlayer(Bookings booking, Guid userId)

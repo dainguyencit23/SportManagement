@@ -88,7 +88,7 @@ namespace SportManagement.Services.Implements
                 foreach (var service in serviceQuantities) await _bookingExtraService.AddServiceAsync(booking.Id, service.ServiceId, service.Quantity);
                 booking.TotalPrice = fieldPrice + await _bookingExtraService.CalculateTotalAsync(booking.Id);
                 await _bookingRepo.UpdateAsync(booking);
-                foreach (var hold in matchingHolds) await _holdSlotService.ReleaseAsync(hold.HoldSlotId, userId);
+                foreach (var hold in matchingHolds) await _holdSlotService.ConfirmAsync(hold.HoldSlotId, userId);
                 return booking.Id;
             });
 
@@ -471,6 +471,7 @@ namespace SportManagement.Services.Implements
                 currentBooking.CancelledAt = DateTime.UtcNow;
                 currentBooking.CancellationReason = storedReason;
                 await _bookingRepo.UpdateAsync(currentBooking);
+                await CloseOpenRecoveriesAsync(bookingId);
                 return true;
             });
 
@@ -494,6 +495,27 @@ namespace SportManagement.Services.Implements
                 await RetryRefundIfNeededAsync(cancelledBooking, requesterId, cancellationKind);
             }
             return await GetBookingDetailAsync(bookingId, requesterId);
+        }
+
+        // A cancelled booking no longer needs a replacement, so its open recovery is closed without a recovery refund.
+        private async Task CloseOpenRecoveriesAsync(Guid bookingId)
+        {
+            var openStatuses = new[] { BookingRecoveryStatus.Pending, BookingRecoveryStatus.OptionsAvailable, BookingRecoveryStatus.AwaitingUserConfirmation };
+            var recoveryIds = await _context.BookingRecoveries
+                .Where(recovery => recovery.BookingId == bookingId && openStatuses.Contains(recovery.Status))
+                .Select(recovery => recovery.Id)
+                .ToListAsync();
+            if (recoveryIds.Count == 0)
+                return;
+            var now = DateTime.UtcNow;
+            await _context.RecoveryOptions
+                .Where(option => recoveryIds.Contains(option.RecoveryId) && option.Status == RecoveryOptionStatus.Available)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(option => option.Status, RecoveryOptionStatus.Expired));
+            await _context.BookingRecoveries
+                .Where(recovery => recoveryIds.Contains(recovery.Id))
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(recovery => recovery.Status, BookingRecoveryStatus.Cancelled)
+                    .SetProperty(recovery => recovery.ResolvedAt, now));
         }
 
         private async Task RetryRefundIfNeededAsync(Bookings booking, Guid requesterId, CancellationKind cancellationKind)
@@ -698,14 +720,14 @@ namespace SportManagement.Services.Implements
         private static void EnsurePlayerOwnsBooking(Bookings booking, Guid userId)
         {
             if (booking.UserId != userId)
-                throw new InvalidOperationException("Only booking's player can perform this operation");
+                throw new UnauthorizedAccessException("Only booking's player can perform this operation");
         }
 
         private static void EnsureOwnerAuthorization(Bookings booking, Guid ownerId)
         {
             ValidateId(ownerId, nameof(ownerId));
             if (booking.Field?.SportCenter?.OwnerId != ownerId)
-                throw new InvalidOperationException("Only sportcenter owner can perform this operation");
+                throw new UnauthorizedAccessException("Only sportcenter owner can perform this operation");
         }
 
         private static void EnsurePending(Bookings booking)
