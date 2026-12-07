@@ -1,6 +1,7 @@
 using SportManagement.DTOs.Payments.Gateway;
 using SportManagement.Services.Exceptions;
 namespace SportManagement.Services.Interfaces;
+
 public interface IPaymentGateway
 {
     Task<GatewayPaymentResult> CreatePaymentAsync(GatewayPaymentRequest request);

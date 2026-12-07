@@ -1,5 +1,6 @@
 using SportManagement.DTOs.Notifications.Requests;
 using SportManagement.DTOs.Notifications.Responses;
+using SportManagement.DTOs.Notifications;
 using Microsoft.AspNetCore.SignalR;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;

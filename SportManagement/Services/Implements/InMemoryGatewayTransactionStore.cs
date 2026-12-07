@@ -1,11 +1,5 @@
-/*
- * Stores mock payment/refund state for the lifetime of the running application.
- * Real VNPay owns transaction state remotely; this in-memory store only models it for local development and tests.
- * Data is lost when the process restarts, so it must never be treated as production payment history.
- */
 using System.Collections.Concurrent;
 using SportManagement.DTOs.Payments.Gateway;
-
 namespace SportManagement.Services.Implements;
 
 public sealed class InMemoryGatewayTransactionStore
@@ -14,24 +8,16 @@ public sealed class InMemoryGatewayTransactionStore
     private readonly ConcurrentDictionary<Guid, StoredGatewayRefund> _refunds = new();
     private readonly ConcurrentDictionary<Guid, object> _refundLocks = new();
 
- 
-    public StoredGatewayTransaction GetOrAddPayment(
-        Guid paymentId,
-        GatewayPaymentRequest request,
-        Func<StoredGatewayTransaction> createTransaction)
+    public StoredGatewayTransaction GetOrAddPayment(Guid paymentId, GatewayPaymentRequest request, Func<StoredGatewayTransaction> createTransaction)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(createTransaction);
         var stored = _transactions.GetOrAdd(paymentId.ToString("N"), _ => createTransaction());
 
-        if (stored.Request.Amount != request.Amount ||
-            !string.Equals(stored.Request.OrderInfo, request.OrderInfo, StringComparison.Ordinal) ||
-            stored.Request.CreatedAtUtc != request.CreatedAtUtc ||
-            stored.Request.ExpiresAtUtc != request.ExpiresAtUtc)
+        if (stored.Request.Amount != request.Amount || !string.Equals(stored.Request.OrderInfo, request.OrderInfo, StringComparison.Ordinal) || stored.Request.CreatedAtUtc != request.CreatedAtUtc || stored.Request.ExpiresAtUtc != request.ExpiresAtUtc)
         {
             throw new InvalidOperationException("PaymentId was already used with different parameters");
         }
-
         return stored;
     }
 
@@ -52,27 +38,12 @@ public sealed class InMemoryGatewayTransactionStore
 
     public void SaveRefund(GatewayRefundRequest request, GatewayRefundResult result)
     {
-        _refunds.TryAdd(request.RefundId, new StoredGatewayRefund
-        {
-            MerchantReference = request.MerchantReference,
-            GatewayTransactionNo = request.GatewayTransactionNo,
-            TransactionDateUtc = request.TransactionDateUtc,
-            Amount = request.Amount,
-            IsFullRefund = request.IsFullRefund,
-            Result = CopyRefundResult(result)
-        });
+        _refunds.TryAdd(request.RefundId, new StoredGatewayRefund { MerchantReference = request.MerchantReference, GatewayTransactionNo = request.GatewayTransactionNo, TransactionDateUtc = request.TransactionDateUtc, Amount = request.Amount, IsFullRefund = request.IsFullRefund, Result = CopyRefundResult(result) });
     }
 
     public static GatewayRefundResult CopyRefundResult(GatewayRefundResult result)
     {
-        return new GatewayRefundResult
-        {
-            Status = result.Status,
-            ResponseCode = result.ResponseCode,
-            Message = result.Message,
-            ProcessedAtUtc = result.ProcessedAtUtc,
-            GatewayTransactionNo = result.GatewayTransactionNo
-        };
+        return new GatewayRefundResult { Status = result.Status, ResponseCode = result.ResponseCode, Message = result.Message, ProcessedAtUtc = result.ProcessedAtUtc, GatewayTransactionNo = result.GatewayTransactionNo };
     }
 }
 

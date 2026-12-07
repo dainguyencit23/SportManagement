@@ -378,7 +378,7 @@ namespace SportManagement.Services.Implements
                     }
                     catch (ConcurrencyConflictException exception)
                     {
-                        _logger.LogWarning(exception, "Concurrency conflict while expiring pending booking {BookingId}; it will be retried on the next run.", bookingId);
+                        _logger.LogWarning(exception, "Concurrency conflict while expiring pending booking {BookingId}; it will be retried on the next run", bookingId);
                     }
                     catch (Exception exception)
                     {
@@ -405,7 +405,7 @@ namespace SportManagement.Services.Implements
         {
             ValidateId(bookingId, nameof(bookingId));
             ValidateId(userId, nameof(userId));
-            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
             EnsurePlayerOwnsBooking(booking, userId);
             var quote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
             string? reason = null;
@@ -457,7 +457,7 @@ namespace SportManagement.Services.Implements
             EnsureRefundSupportedBeforeCancellation(quote);
             var transitioned = await ExecuteSerializableTransactionAsync(async () =>
             {
-                var currentBooking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+                var currentBooking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
                 await _context.Entry(currentBooking).ReloadAsync();
                 EnsureCancellationAuthorization(currentBooking, requesterId, cancellationKind);
                 if (currentBooking.Status == BookingStatus.Cancelled)

@@ -1,4 +1,4 @@
-using Microsoft.AspNetCore.Mvc;
+﻿using Microsoft.AspNetCore.Mvc;
 using SportManagement.DTOs.Availability.Responses;
 using SportManagement.Services.Interfaces;
 

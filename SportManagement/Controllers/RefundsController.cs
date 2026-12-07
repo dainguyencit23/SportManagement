@@ -37,8 +37,7 @@ public sealed class RefundsController : ControllerBase
 
     [Authorize(Roles = "Owner")]
     [HttpGet("resolved")]
-    public async Task<ActionResult<PagedResultDto<PendingRefundRequestDto>>> GetResolved([FromQuery] PaginationParams pagination)
-        => Ok(await _refundService.GetResolvedByOwnerAsync(User.GetUserId(), pagination));
+    public async Task<ActionResult<PagedResultDto<PendingRefundRequestDto>>> GetResolved([FromQuery] PaginationParams pagination) => Ok(await _refundService.GetResolvedByOwnerAsync(User.GetUserId(), pagination));
 
     [Authorize(Roles = "Owner")]
     [HttpPost("{id:guid}/approve")]
@@ -46,13 +45,7 @@ public sealed class RefundsController : ControllerBase
 
     [Authorize(Roles = "Owner")]
     [HttpPost("{id:guid}/reject")]
-    public async Task<ActionResult<RefundDetailDto>> Reject(Guid id, [FromBody] ReasonRequestDto request)
-        => Ok(await _refundService.RejectAsync(new RejectRefundDto
-        {
-            RefundId = id,
-            OwnerId = User.GetUserId(),
-            RejectReason = request.Reason
-        }));
+    public async Task<ActionResult<RefundDetailDto>> Reject(Guid id, [FromBody] ReasonRequestDto request) => Ok(await _refundService.RejectAsync(new RejectRefundDto { RefundId = id, OwnerId = User.GetUserId(), RejectReason = request.Reason }));
 
     [Authorize(Roles = "Owner")]
     [HttpPost("{id:guid}/retry")]
