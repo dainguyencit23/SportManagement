@@ -52,9 +52,6 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
             Exception = exception
         }))
             return true;
-
-        // FIXED: The ProblemDetails writer refuses requests whose Accept header excludes JSON (Swagger sends
-        // "accept: text/plain"); the framework then wrote a generic 500 body under the real status code.
         problem.Type ??= $"https://tools.ietf.org/html/rfc9110#section-15.{(statusCode >= 500 ? 6 : 5)}";
         problem.Extensions["traceId"] = Activity.Current?.Id ?? httpContext.TraceIdentifier;
         await httpContext.Response.WriteAsJsonAsync(problem, (System.Text.Json.JsonSerializerOptions?)null, "application/problem+json", cancellationToken);
@@ -76,8 +73,7 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         {
             KeyNotFoundException => (StatusCodes.Status404NotFound, "Not Found"),
             ArgumentException => (StatusCodes.Status400BadRequest, "Bad Request"),
-            UnauthorizedAccessException when httpContext.User.Identity?.IsAuthenticated != true
-                => (StatusCodes.Status401Unauthorized, "Unauthorized"),
+            UnauthorizedAccessException when httpContext.User.Identity?.IsAuthenticated != true                => (StatusCodes.Status401Unauthorized, "Unauthorized"),
             UnauthorizedAccessException => (StatusCodes.Status403Forbidden, "Forbidden"),
             InvalidOperationException ex when IsOwnershipFailure(ex.Message) => (StatusCodes.Status403Forbidden, "Forbidden"),
             InvalidOperationException => (StatusCodes.Status409Conflict, "Conflict"),
@@ -100,5 +96,5 @@ public sealed class GlobalExceptionHandler : IExceptionHandler
         return false;
     }
 
-    private static bool IsOwnershipFailure(string message) => message.StartsWith("Only the ", StringComparison.Ordinal) || message.Contains("is not allowed to view", StringComparison.Ordinal) || message.EndsWith("does not belong to this user.", StringComparison.Ordinal);
+    private static bool IsOwnershipFailure(string message) => message.StartsWith("Only the ", StringComparison.Ordinal) || message.Contains("is not allowed to view", StringComparison.Ordinal) || message.EndsWith("does not belong to this user", StringComparison.Ordinal);
 }

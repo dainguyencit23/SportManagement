@@ -1,5 +1,4 @@
 ﻿using SportManagement.DTOs.Favorites;
-
 namespace SportManagement.Services.Interfaces
 {
     public interface IFavoriteService

@@ -2,15 +2,11 @@ using System.Data;
 using Microsoft.Data.SqlClient;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Exceptions;
-
 namespace SportManagement.Services.Implements;
 
 internal static class ServiceExecutionHelpers
 {
-    public static void ValidateId(
-        Guid id,
-        string parameterName,
-        string message = "Identifier must not be empty.")
+    public static void ValidateId(Guid id, string parameterName, string message = "Identifier must not be empty.")
     {
         if (id == Guid.Empty)
             throw new ArgumentException(message, parameterName);
@@ -27,10 +23,7 @@ internal static class ServiceExecutionHelpers
         return false;
     }
 
-    public static async Task<T> ExecuteSerializableTransactionAsync<T>(
-        IUnitOfWork unitOfWork,
-        Func<Task<T>> operation,
-        string operationName)
+    public static async Task<T> ExecuteSerializableTransactionAsync<T>(IUnitOfWork unitOfWork, Func<Task<T>> operation, string operationName)
     {
         try
         {
@@ -40,37 +33,18 @@ internal static class ServiceExecutionHelpers
         {
             if (IsSqlServerDeadlock(exception))
             {
-                throw new ConcurrencyConflictException(
-                    $"The {operationName} operation conflicted with another database transaction. Please retry the request.",
-                    exception);
+                throw new ConcurrencyConflictException($"The {operationName} operation conflicted with another database transaction. Please retry the request.", exception);
             }
-
             throw;
         }
     }
 
-    public static async Task ExecuteSerializableTransactionAsync(
-        IUnitOfWork unitOfWork,
-        Func<Task> operation,
-        string operationName)
+    public static async Task ExecuteSerializableTransactionAsync(IUnitOfWork unitOfWork, Func<Task> operation, string operationName)
     {
-        await ExecuteSerializableTransactionAsync(
-            unitOfWork,
-            async () =>
-            {
-                await operation();
-                return true;
-            },
-            operationName);
+        await ExecuteSerializableTransactionAsync(unitOfWork, async () => { await operation(); return true; }, operationName);
     }
 
-    public static async Task<bool> TrySendNotificationAsync(
-        ILogger logger,
-        Func<Task> notification,
-        string eventName,
-        string entityName,
-        Guid entityId,
-        LogLevel failureLogLevel)
+    public static async Task<bool> TrySendNotificationAsync(ILogger logger, Func<Task> notification, string eventName, string entityName, Guid entityId, LogLevel failureLogLevel)
     {
         try
         {
@@ -79,9 +53,7 @@ internal static class ServiceExecutionHelpers
         }
         catch (Exception exception)
         {
-            logger.Log(failureLogLevel, exception,
-                "Failed to send the {EventName} notification for {EntityName} {EntityId}.",
-                eventName, entityName, entityId);
+            logger.Log(failureLogLevel, exception, "Failed to send the {EventName} notification for {EntityName} {EntityId}.", eventName, entityName, entityId);
             return false;
         }
     }

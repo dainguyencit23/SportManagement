@@ -26,8 +26,7 @@ public sealed class BookingRecoveriesController : ControllerBase
 
     [Authorize(Roles = "Owner")]
     [HttpPost]
-    public async Task<ActionResult<RecoveryOptionResponseDto>> Create([FromBody] CreateBookingRecoveryDto request)
-        => Ok(await _bookingRecoveryService.CreateRecoveryAsync(User.GetUserId(), request));
+    public async Task<ActionResult<RecoveryOptionResponseDto>> Create([FromBody] CreateBookingRecoveryDto request) => Ok(await _bookingRecoveryService.CreateRecoveryAsync(User.GetUserId(), request));
 
     [Authorize(Roles = "Owner,Player")]
     [HttpGet("{id:guid}")]
@@ -36,7 +35,6 @@ public sealed class BookingRecoveriesController : ControllerBase
         var recovery = await _bookingRecoveryService.GetByIdAsync(id, User.GetUserId());
         if (recovery is null)
             return NotFound();
-
         return Ok(new RecoveryOptionResponseDto
         {
             RecoveryId = recovery.Id,
@@ -49,17 +47,12 @@ public sealed class BookingRecoveriesController : ControllerBase
 
     [Authorize(Roles = "Player")]
     [HttpGet("{id:guid}/options")]
-    public async Task<ActionResult<RecoveryOptionResponseDto>> GetOptions(
-        Guid id,
-        [FromQuery] decimal? maxPrice,
-        [FromQuery] Guid? preferredSportCenterId,
-        [FromQuery] int maxResults = 5)
+    public async Task<ActionResult<RecoveryOptionResponseDto>> GetOptions(Guid id, [FromQuery] decimal? maxPrice, [FromQuery] Guid? preferredSportCenterId, [FromQuery] int maxResults = 5)
     {
         if (maxResults is < MinResults or > MaxResults)
-            throw new ArgumentException($"maxResults must be between {MinResults} and {MaxResults}.", nameof(maxResults));
+            throw new ArgumentException($"maxResults must be between {MinResults} and {MaxResults}", nameof(maxResults));
         if (maxPrice < 0)
-            throw new ArgumentException("maxPrice cannot be negative.", nameof(maxPrice));
-
+            throw new ArgumentException("maxPrice cannot be negative", nameof(maxPrice));
         var result = await _bookingRecoveryService.GetRecoveryOptionsAsync(id, User.GetUserId(), new RecoverySearchCriteriaDto
         {
             RecoveryId = id,
@@ -75,8 +68,7 @@ public sealed class BookingRecoveriesController : ControllerBase
     public async Task<ActionResult<RecoveryResultDto>> Accept(Guid id, [FromBody] SelectRecoveryOptionRequestDto request)
     {
         if (request.SelectedOptionId is not { } selectedOptionId || selectedOptionId == Guid.Empty)
-            throw new ArgumentException("SelectedOptionId is required.", nameof(request));
-
+            throw new ArgumentException("SelectedOptionId is required", nameof(request));
         var result = await _bookingRecoveryService.AcceptAsync(User.GetUserId(), new AcceptRecoveryDto
         {
             RecoveryId = id,
@@ -87,12 +79,14 @@ public sealed class BookingRecoveriesController : ControllerBase
 
     [Authorize(Roles = "Player")]
     [HttpPost("{id:guid}/reject")]
-    public async Task<ActionResult<RecoveryResultDto>> Reject(
-        Guid id,
-        [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] OptionalReasonRequestDto? request)
-        => Ok(await _bookingRecoveryService.RejectAsync(User.GetUserId(), new RejectRecoveryDto
+    public async Task<ActionResult<RecoveryResultDto>> Reject(Guid id, [FromBody(EmptyBodyBehavior = EmptyBodyBehavior.Allow)] OptionalReasonRequestDto? request)
+    {
+        var dto = new RejectRecoveryDto
         {
             RecoveryId = id,
             Reason = string.IsNullOrWhiteSpace(request?.Reason) ? null : request.Reason.Trim()
-        }));
+        };
+        var result = await _bookingRecoveryService.RejectAsync(User.GetUserId(), dto);
+        return Ok(result);
+    }
 }

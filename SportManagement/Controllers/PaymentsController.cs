@@ -30,26 +30,21 @@ public sealed class PaymentsController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
-    public async Task<ActionResult<PaymentResponseDto>> GetById(Guid id)
-        => Ok(await _paymentService.GetByIdAsync(id, User.GetUserId()));
+    public async Task<ActionResult<PaymentResponseDto>> GetById(Guid id) => Ok(await _paymentService.GetByIdAsync(id, User.GetUserId()));
 
     [HttpGet("by-booking/{bookingId:guid}")]
-    public async Task<ActionResult<IReadOnlyList<PaymentResponseDto>>> GetByBooking(Guid bookingId)
-        => Ok(await _paymentService.GetByBookingIdAsync(bookingId, User.GetUserId()));
+    public async Task<ActionResult<IReadOnlyList<PaymentResponseDto>>> GetByBooking(Guid bookingId) => Ok(await _paymentService.GetByBookingIdAsync(bookingId, User.GetUserId()));
 
     [HttpGet("history")]
-    public async Task<ActionResult<PagedResultDto<TransactionHistoryRowDto>>> GetHistory([FromQuery] PaginationParams pagination)
-        => Ok(await _paymentService.GetTransactionHistoryAsync(User.GetUserId(), pagination));
+    public async Task<ActionResult<PagedResultDto<TransactionHistoryRowDto>>> GetHistory([FromQuery] PaginationParams pagination) => Ok(await _paymentService.GetTransactionHistoryAsync(User.GetUserId(), pagination));
 
     private string GetClientIp()
     {
         var address = HttpContext.Connection.RemoteIpAddress;
         if (address is null)
             return string.Empty;
-
         if (IPAddress.IsLoopback(address))
             return IPAddress.Loopback.ToString();
-
         return address.IsIPv4MappedToIPv6 ? address.MapToIPv4().ToString() : address.ToString();
     }
 }

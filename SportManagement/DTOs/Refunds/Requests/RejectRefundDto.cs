@@ -2,7 +2,6 @@ using System.ComponentModel.DataAnnotations;
 
 namespace SportManagement.DTOs.Refunds.Requests
 {
-    // ADDED: Owner refund rejection request.
     public class RejectRefundDto
     {
         [Required(ErrorMessage = "RefundId is required")]

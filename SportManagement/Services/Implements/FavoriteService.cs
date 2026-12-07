@@ -6,14 +6,12 @@ using SportManagement.DTOs.Favorites.Responses;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Interfaces;
-
 namespace SportManagement.Services.Implements
 {
     public class FavoriteService : IFavoriteService
     {
         private readonly IFavoriteRepository _favoriteRepo;
         private readonly IAdminUnitService _adminUnitService;
-
         public FavoriteService(IFavoriteRepository favoriteRepo, IAdminUnitService adminUnitService)
         {
             _favoriteRepo = favoriteRepo;
@@ -31,11 +29,11 @@ namespace SportManagement.Services.Implements
         {
             var status = await _favoriteRepo.GetSportCenterStatusAsync(sportCenterId);
             if (status == null)
-                throw new KeyNotFoundException("Sport center not found.");
+                throw new KeyNotFoundException("Sport center not found");
             if (status != SportCenterStatus.Active)
-                throw new InvalidOperationException("This Sport Center is not active.");
+                throw new InvalidOperationException("Sport Center is not active");
             if (await _favoriteRepo.ExistsAsync(userId, sportCenterId))
-                throw new InvalidOperationException("This sport center is already in your favorites.");
+                throw new InvalidOperationException("Sport center is already in your favorites");
             var favorite = new FavoriteSportCenters
             {
                 UserId = userId,
@@ -47,16 +45,16 @@ namespace SportManagement.Services.Implements
             }
             catch (DbUpdateException ex) when (ex.GetBaseException() is SqlException sqlEx && (sqlEx.Number == 2601 || sqlEx.Number == 2627))
             {
-                throw new InvalidOperationException("This sport center is already in your favorites.");
+                throw new InvalidOperationException("Sport center is already in your favorites");
             }
-            var item = await _favoriteRepo.GetItemByIdAsync(favorite.Id, userId) ?? throw new InvalidOperationException("Unable to load the newly created favorite.");
+            var item = await _favoriteRepo.GetItemByIdAsync(favorite.Id, userId) ?? throw new InvalidOperationException("Unable to load the newly created favorite");
             return MapToDto(item, await _adminUnitService.GetWardLookupAsync());
         }
 
         public async Task RemoveAsync(Guid userId, Guid favoriteId)
         {
             var favorite = await _favoriteRepo.GetByIdAndUserAsync(favoriteId, userId);
-            if (favorite == null) throw new KeyNotFoundException("Favorite not found.");
+            if (favorite == null) throw new KeyNotFoundException("Favorite not found");
             await _favoriteRepo.DeleteAsync(favorite);
         }
 

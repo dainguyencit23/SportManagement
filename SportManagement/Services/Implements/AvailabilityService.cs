@@ -99,18 +99,18 @@ namespace SportManagement.Services.Implements
             var localNow = GetLocalNow();
             var date = DateOnly.FromDateTime(bookingDate);
             if (date < DateOnly.FromDateTime(localNow))
-                throw new InvalidOperationException("The booking date cannot be in the past.");
+                throw new InvalidOperationException("Booking date cannot be in the past");
             if (!IsBookable(field))
-                throw new InvalidOperationException("The field and its sport center must be Active to book.");
+                throw new InvalidOperationException("Field and its sport center must be active to book");
             var timeSlots = (await _timeSlotRepo.GetByIdsAsync(requestedSlotIds)).ToList();
             var foundSlotIds = timeSlots.Select(slot => slot.Id).ToHashSet();
             var missingSlotIds = requestedSlotIds.Where(slotId => !foundSlotIds.Contains(slotId)).ToList();
             if (missingSlotIds.Count > 0)
-                throw new KeyNotFoundException($"Time slots not found: {FormatSlotIds(missingSlotIds)}.");
+                throw new KeyNotFoundException($"Time slots not found: {FormatSlotIds(missingSlotIds)}");
             var availability = await GetAvailabilityMapAsync(field, date, timeSlots, localNow, GetUtcNow(), excludeHoldUserId);
             var unavailableSlotIds = requestedSlotIds.Where(slotId => !availability[slotId]).ToList();
             if (unavailableSlotIds.Count > 0)
-                throw new InvalidOperationException($"These slots are unavailable: {FormatSlotIds(unavailableSlotIds)}.");
+                throw new InvalidOperationException($"These slots are unavailable: {FormatSlotIds(unavailableSlotIds)}");
         }
 
         public async Task EnsureConsecutiveSlotsAsync(IEnumerable<Guid> slotIds)
@@ -120,14 +120,14 @@ namespace SportManagement.Services.Implements
                 return;
             var timeSlots = (await _timeSlotRepo.GetByIdsAsync(requestedSlotIds)).ToList();
             if (timeSlots.Count != requestedSlotIds.Count)
-                throw new KeyNotFoundException("One or more time slots were not found.");
+                throw new KeyNotFoundException("One or more time slots were not found");
             if (timeSlots.Any(slot => !slot.StartTime.HasValue || !slot.EndTime.HasValue))
-                throw new InvalidOperationException("Every time slot must have a start and an end time.");
+                throw new InvalidOperationException("Every time slot must have a start and an end time");
             var ordered = timeSlots.OrderBy(slot => slot.StartTime!.Value).ToList();
             for (var index = 1; index < ordered.Count; index++)
             {
                 if (ordered[index - 1].EndTime!.Value != ordered[index].StartTime!.Value)
-                    throw new InvalidOperationException("Only consecutive time slots can be booked together.");
+                    throw new InvalidOperationException("Only consecutive time slots can be booked together");
             }
         }
 
@@ -145,9 +145,7 @@ namespace SportManagement.Services.Implements
             var currentTime = TimeOnly.FromDateTime(localNow);
             return timeSlots.ToDictionary(
                 slot => slot.Id,
-                slot => !bookedSlotIds.Contains(slot.Id)
-                    && !heldSlotIds.Contains(slot.Id)
-                    && !(bookingDate == today && slot.StartTime.HasValue && slot.StartTime.Value <= currentTime));
+                slot => !bookedSlotIds.Contains(slot.Id) && !heldSlotIds.Contains(slot.Id) && !(bookingDate == today && slot.StartTime.HasValue && slot.StartTime.Value <= currentTime));
         }
 
         private static FieldAvailabilityDto MapFieldAvailability(Fields field, DateOnly bookingDate, IEnumerable<TimeSlots> timeSlots, IReadOnlyDictionary<Guid, bool> availability)
@@ -191,9 +189,7 @@ namespace SportManagement.Services.Implements
             if (slotIds == null)
                 return false;
             requestedSlotIds = slotIds.ToList();
-            return requestedSlotIds.Count > 0
-                && requestedSlotIds.All(slotId => slotId != Guid.Empty)
-                && requestedSlotIds.Distinct().Count() == requestedSlotIds.Count;
+            return requestedSlotIds.Count > 0 && requestedSlotIds.All(slotId => slotId != Guid.Empty) && requestedSlotIds.Distinct().Count() == requestedSlotIds.Count;
         }
 
         private static string FormatSlotIds(IEnumerable<Guid> slotIds)

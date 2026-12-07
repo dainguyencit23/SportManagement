@@ -2,7 +2,6 @@ using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
-
 namespace SportManagement.Repositories.Implements
 {
     public class TimeSlotRepository : ITimeSlotRepository
@@ -24,7 +23,6 @@ namespace SportManagement.Repositories.Implements
             var slotIds = ids.Distinct().ToList();
             if (slotIds.Count == 0)
                 return Array.Empty<TimeSlots>();
-
             return await _context.TimeSlots
                 .Where(ts => slotIds.Contains(ts.Id))
                 .AsNoTracking()

@@ -1,6 +1,5 @@
 using SportManagement.DTOs.Notifications.Requests;
 using SportManagement.DTOs.Notifications.Responses;
-
 namespace SportManagement.Services.Interfaces
 {
     public interface INotificationService
@@ -12,20 +11,20 @@ namespace SportManagement.Services.Interfaces
         Task<bool> MarkAsReadAsync(Guid userId, MarkNotificationAsReadDto request);
         Task<int> MarkAllAsReadAsync(Guid userId);
         Task NotifyRegistrationSucceededAsync(Guid userId);
-        // Booking notifications
+        // booking notifications
         Task NotifyBookingCreatedAsync(Guid bookingId);
         Task NotifyBookingConfirmedAsync(Guid bookingId);
         Task NotifyBookingCompletedAsync(Guid bookingId);
         Task NotifyBookingCancelledAsync(Guid bookingId, decimal? refundAmount = null);
         Task NotifyOwnerBookingCancelledAsync(Guid bookingId, decimal? pendingRefundAmount = null);
         Task NotifyBookingNoShowAsync(Guid bookingId);
-        // Payment notifications
+        // payment notifications
         Task NotifyPaymentCompletedAsync(Guid paymentId);
         Task NotifyPaymentFailedAsync(Guid paymentId);
-        // Refund notifications
+        // refund notifications
         Task NotifyRefundCompletedAsync(Guid refundId);
         Task NotifyRefundFailedAsync(Guid refundId);
-        // Recovery notifications
+        // recovery notifications
         Task NotifyRecoveryOptionsAvailableAsync(Guid recoveryId);
         Task NotifyRecoveryAcceptedAsync(Guid recoveryId);
         Task NotifyRecoveryRejectedAsync(Guid recoveryId, decimal? refundAmount = null);

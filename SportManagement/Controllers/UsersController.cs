@@ -32,17 +32,14 @@ public sealed class UsersController : ControllerBase
     [HttpPut("me")]
     public async Task<ActionResult<UserResponseDto>> UpdateMe([FromBody] UpdateUserDto request) => Ok(await _userService.UpdateProfileAsync(User.GetUserId(), request));
 
-    // multipart/form-data: "file" (JPG/PNG/WEBP, max 5 MB). Uploads a new avatar or replaces the current one.
     [HttpPut("me/avatar")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ImageFileRules.MaxBytes + 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = ImageFileRules.MaxBytes + 1024 * 1024)]
-    public async Task<ActionResult<UserResponseDto>> UploadAvatar([FromForm] ImageUploadRequestDto request)
-        => Ok(await _userService.UpdateAvatarAsync(User.GetUserId(), request.File));
+    public async Task<ActionResult<UserResponseDto>> UploadAvatar([FromForm] ImageUploadRequestDto request) => Ok(await _userService.UpdateAvatarAsync(User.GetUserId(), request.File));
 
     [HttpDelete("me/avatar")]
-    public async Task<ActionResult<UserResponseDto>> RemoveAvatar()
-        => Ok(await _userService.RemoveAvatarAsync(User.GetUserId()));
+    public async Task<ActionResult<UserResponseDto>> RemoveAvatar() => Ok(await _userService.RemoveAvatarAsync(User.GetUserId()));
 
     [AllowAnonymous]
     [HttpGet("email-available")]

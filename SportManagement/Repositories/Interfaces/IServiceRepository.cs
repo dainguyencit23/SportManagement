@@ -1,7 +1,5 @@
 using SportManagement.Models;
-
 using ServiceModel = SportManagement.Models.Services;
-
 namespace SportManagement.Repositories.Interfaces
 {
     public interface IServiceRepository

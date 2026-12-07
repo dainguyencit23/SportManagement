@@ -21,12 +21,10 @@ public sealed class NotificationsController : ControllerBase
     }
 
     [HttpGet("mine")]
-    public async Task<ActionResult<NotificationListResponseDto>> GetMine([FromQuery] PaginationParams pagination)
-        => Ok(await _notificationService.GetByUserIdAsync(User.GetUserId(), pagination.PageNumber, pagination.PageSize));
+    public async Task<ActionResult<NotificationListResponseDto>> GetMine([FromQuery] PaginationParams pagination) => Ok(await _notificationService.GetByUserIdAsync(User.GetUserId(), pagination.PageNumber, pagination.PageSize));
 
     [HttpGet("unread-count")]
-    public async Task<IActionResult> GetUnreadCount()
-        => Ok(new { unreadCount = await _notificationService.GetUnreadCountAsync(User.GetUserId()) });
+    public async Task<IActionResult> GetUnreadCount() => Ok(new { unreadCount = await _notificationService.GetUnreadCountAsync(User.GetUserId()) });
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<NotificationDto>> GetById(Guid id)
@@ -43,6 +41,5 @@ public sealed class NotificationsController : ControllerBase
     }
 
     [HttpPost("read-all")]
-    public async Task<IActionResult> MarkAllAsRead()
-        => Ok(new { markedCount = await _notificationService.MarkAllAsReadAsync(User.GetUserId()) });
+    public async Task<IActionResult> MarkAllAsRead() => Ok(new { markedCount = await _notificationService.MarkAllAsReadAsync(User.GetUserId()) });
 }

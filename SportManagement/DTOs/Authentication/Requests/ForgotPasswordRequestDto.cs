@@ -1,5 +1,4 @@
 ﻿using System.ComponentModel.DataAnnotations;
-
 namespace SportManagement.DTOs.Authentication.Requests
 {
     public class ForgotPasswordRequestDto
