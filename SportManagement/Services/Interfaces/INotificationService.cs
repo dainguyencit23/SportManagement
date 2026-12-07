@@ -11,20 +11,16 @@ namespace SportManagement.Services.Interfaces
         Task<bool> MarkAsReadAsync(Guid userId, MarkNotificationAsReadDto request);
         Task<int> MarkAllAsReadAsync(Guid userId);
         Task NotifyRegistrationSucceededAsync(Guid userId);
-        // booking notifications
         Task NotifyBookingCreatedAsync(Guid bookingId);
         Task NotifyBookingConfirmedAsync(Guid bookingId);
         Task NotifyBookingCompletedAsync(Guid bookingId);
         Task NotifyBookingCancelledAsync(Guid bookingId, decimal? refundAmount = null);
         Task NotifyOwnerBookingCancelledAsync(Guid bookingId, decimal? pendingRefundAmount = null);
         Task NotifyBookingNoShowAsync(Guid bookingId);
-        // payment notifications
         Task NotifyPaymentCompletedAsync(Guid paymentId);
         Task NotifyPaymentFailedAsync(Guid paymentId);
-        // refund notifications
         Task NotifyRefundCompletedAsync(Guid refundId);
         Task NotifyRefundFailedAsync(Guid refundId);
-        // recovery notifications
         Task NotifyRecoveryOptionsAvailableAsync(Guid recoveryId);
         Task NotifyRecoveryAcceptedAsync(Guid recoveryId);
         Task NotifyRecoveryRejectedAsync(Guid recoveryId, decimal? refundAmount = null);

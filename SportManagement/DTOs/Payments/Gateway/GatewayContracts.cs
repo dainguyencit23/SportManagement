@@ -87,3 +87,21 @@ public sealed class MockPaymentPageInfo
     public decimal Amount { get; set; }
     public DateTime ExpiresAtUtc { get; set; }
 }
+public sealed class MockPaymentPageResponse
+{
+    public string OrderInfo { get; set; } = string.Empty;
+    public decimal Amount { get; set; }
+    public DateTime ExpiresAtUtc { get; set; }
+    public bool IsExpired { get; set; }
+    public string Message { get; set; } = string.Empty;
+    public Guid? BookingId { get; set; }
+}
+public sealed class MockPaymentCompleteRequest
+{
+    public Dictionary<string, string> Parameters { get; set; } = new(StringComparer.Ordinal);
+    public string ResponseCode { get; set; } = string.Empty;
+}
+public sealed class MockPaymentCompleteResponse
+{
+    public string ReturnUrl { get; set; } = string.Empty;
+}
