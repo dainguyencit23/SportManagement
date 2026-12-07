@@ -209,10 +209,10 @@ namespace SportManagement.Services.Implements
         public async Task<bool> IsEmailAvailableAsync(string email, Guid? excludeUserId = null)
         {
             var value = email?.Trim().ToLowerInvariant();
-            if (string.IsNullOrEmpty(value) || value.Length > MaxEmailLength)
-                return false;
-            if (!new EmailAddressAttribute().IsValid(value))
-                return false;
+            if (string.IsNullOrEmpty(value))
+                throw new ArgumentException("Email is required");
+            if (value.Length > MaxEmailLength || !new EmailAddressAttribute().IsValid(value))
+                throw new ArgumentException("Email is not valid");
             return !await _userRepo.EmailExistsAsync(value, excludeUserId);
         }
 

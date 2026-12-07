@@ -532,7 +532,7 @@ public sealed class RefundService : IRefundService
 
     private async Task RetryFailedRefundCoreAsync(Guid refundId, Guid? ownerId)
     {
-        var refund = await LoadRefundWithPaymentAsync(refundId)
+        var refund = await LoadRefundForActionAsync(refundId)
             ?? throw new KeyNotFoundException("Refund not found.");
         if (ownerId.HasValue)
             EnsureOwner(refund, ownerId.Value);
