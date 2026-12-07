@@ -18,8 +18,8 @@ namespace SportManagement.Services.Implements
         private const int MaxReasonLength = 500;
         private const int MaxRefundReasonLength = 450;
         private const string CancellationPrefix = "[Recovery] ";
-        private const string OfferClosedMessage = "The recovery offer has expired or is no longer available.";
-        private const string OptionUnavailableMessage = "The selected option is no longer available. Please choose another option.";
+        private const string OfferClosedMessage = "Recovery offer has expired or is no longer available";
+        private const string OptionUnavailableMessage = "Selected option is no longer available. Please choose another option";
         private readonly AppDbContext _context;
         private readonly IBookingRecoveryRepository _recoveryRepository;
         private readonly IUserRepository _userRepository;

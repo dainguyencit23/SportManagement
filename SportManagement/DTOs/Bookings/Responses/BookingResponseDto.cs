@@ -25,4 +25,3 @@ namespace SportManagement.DTOs.Bookings.Responses
         public DateTime? RecoveryExpiresAt { get; set; }
     }
 }
-

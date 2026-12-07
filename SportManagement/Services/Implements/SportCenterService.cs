@@ -1,4 +1,4 @@
-using SportManagement.DTOs.AdminUnits;
+﻿using SportManagement.DTOs.AdminUnits;
 using SportManagement.DTOs.Fields;
 using SportManagement.DTOs.Page;
 using SportManagement.DTOs.Refunds.Requests;
@@ -97,18 +97,18 @@ namespace SportManagement.Services.Implements
         {
             await EnsureOwnerIsActiveAsync(ownerId);
             var center = await GetOwnedCenterAsync(centerId, ownerId);
-            if (center.Status == SportCenterStatus.Suspended) throw new InvalidOperationException("A suspended sport center cannot be removed.");
+            if (center.Status == SportCenterStatus.Suspended) throw new InvalidOperationException("Suspended sport center cannot be removed");
             if (await _sportCenterRepository.HasUpcomingConfirmedBookingsAsync(centerId))
-                throw new InvalidOperationException("The sport center has upcoming Confirmed bookings and cannot be removed.");
+                throw new InvalidOperationException("Sport center has upcoming Confirmed bookings and cannot be removed");
             if (!await _sportCenterRepository.DeleteAsync(centerId, ownerId))
-                throw new InvalidOperationException("The sport center can no longer be removed. Please reload and try again.");
+                throw new InvalidOperationException("Sport center can no longer be removed. Please reload and try again");
         }
 
         public async Task AddImageAsync(Guid centerId, Guid ownerId, string imageUrl)
         {
             await EnsureOwnerIsActiveAsync(ownerId);
             if (string.IsNullOrWhiteSpace(imageUrl))
-                throw new ArgumentException("Image URL cannot be empty.");
+                throw new ArgumentException("Image url cannot be empty");
             await GetOwnedCenterAsync(centerId, ownerId);
             await _sportCenterRepository.AddImageAsync(new SportCenterImages
             {
@@ -122,8 +122,6 @@ namespace SportManagement.Services.Implements
         {
             await EnsureOwnerIsActiveAsync(ownerId);
             await GetOwnedCenterAsync(centerId, ownerId);
-
-            // Validate every file before writing any, so a bad file in the batch stores nothing.
             var validated = await ImageFileRules.ValidateManyAsync(files);
             var saved = new List<SportCenterImages>(validated.Count);
             try
@@ -146,7 +144,6 @@ namespace SportManagement.Services.Implements
                 foreach (var image in validated)
                     await image.Content.DisposeAsync();
             }
-
             return saved.Select(i => new SportCenterImageDto { Id = i.Id, ImageUrl = i.ImageUrl }).ToList();
         }
 
@@ -154,7 +151,7 @@ namespace SportManagement.Services.Implements
         {
             await EnsureOwnerIsActiveAsync(ownerId);
             await GetOwnedCenterAsync(centerId, ownerId);
-            var image = await _sportCenterRepository.GetImageAsync(imageId, centerId) ?? throw new KeyNotFoundException("Image not found.");
+            var image = await _sportCenterRepository.GetImageAsync(imageId, centerId) ?? throw new KeyNotFoundException("Image not found");
 
             var validated = await ImageFileRules.ValidateAsync(file);
             string newUrl;
@@ -162,7 +159,6 @@ namespace SportManagement.Services.Implements
             {
                 newUrl = await _fileStorage.SaveAsync(validated.Content, ImageFolder(centerId), validated.Extension);
             }
-
             var oldUrl = image.ImageUrl;
             image.ImageUrl = newUrl;
             try
@@ -174,8 +170,6 @@ namespace SportManagement.Services.Implements
                 await _fileStorage.DeleteAsync(newUrl);
                 throw;
             }
-
-            // The old file is removed only after the database points at the new one.
             await _fileStorage.DeleteAsync(oldUrl);
             return new SportCenterImageDto { Id = image.Id, ImageUrl = image.ImageUrl };
         }
@@ -186,7 +180,7 @@ namespace SportManagement.Services.Implements
             await GetOwnedCenterAsync(centerId, ownerId);
             var image = await _sportCenterRepository.GetImageAsync(imageId, centerId);
             if (image == null || !await _sportCenterRepository.DeleteImageAsync(imageId, centerId))
-                throw new KeyNotFoundException("Image not found.");
+                throw new KeyNotFoundException("Image not found");
             await _fileStorage.DeleteAsync(image.ImageUrl);
         }
 
@@ -201,7 +195,7 @@ namespace SportManagement.Services.Implements
             var wards = await _adminUnitService.GetWardLookupAsync();
             foreach (var center in list)
             {
-                ratings.TryGetValue(center.Id, out var r);          // center has no reviews: (null, 0)
+                ratings.TryGetValue(center.Id, out var r);          
                 var dto = ToDto(center, Lookup(wards, center.WardCode), r.Average, r.Count, _ => false);
                 dto.Images.Clear();
                 result.Add(dto);
@@ -218,14 +212,13 @@ namespace SportManagement.Services.Implements
         public async Task<IReadOnlyList<Guid>?> SuspendAsync(Guid centerId, Guid adminId, string reason)
         {
             if (centerId == Guid.Empty)
-                throw new ArgumentException("Sport center ID must not be empty.", nameof(centerId));
+                throw new ArgumentException("Sport center id must not be empty", nameof(centerId));
             if (adminId == Guid.Empty)
-                throw new ArgumentException("Admin ID must not be empty.", nameof(adminId));
+                throw new ArgumentException("Admin id must not be empty", nameof(adminId));
             if (string.IsNullOrWhiteSpace(reason) || reason.Trim().Length > 450)
-                throw new ArgumentException("The suspension reason must contain between 1 and 450 characters.", nameof(reason));
-
-            await RoleGuard.RequireActiveAsync(_userRepository, adminId, "Admin", "Only an active administrator can change a sport center's status.");
-            var center = await _sportCenterRepository.GetByIdForAdminAsync(centerId) ?? throw new KeyNotFoundException("Sport center not found.");
+                throw new ArgumentException("Suspension reason must contain between 1 and 450 characters", nameof(reason));
+            await RoleGuard.RequireActiveAsync(_userRepository, adminId, "Admin", "Only active administrator can change sport center's status");
+            var center = await _sportCenterRepository.GetByIdForAdminAsync(centerId) ?? throw new KeyNotFoundException("Sport center not found");
             if (center.Status != SportCenterStatus.Active)
                 throw new InvalidOperationException("Only an Active sport center can be suspended.");
             var cancellationReason = reason.Trim();
@@ -262,15 +255,15 @@ namespace SportManagement.Services.Implements
             }
             catch (Exception ex)
             {
-                _logger.LogCritical(ex, "The suspension refund for booking {BookingId} failed and requires Admin handling.", bookingId);
+                _logger.LogCritical(ex, "The suspension refund for booking {BookingId} failed and requires admin handling", bookingId);
             }
             return netPaid;
         }
 
         public async Task ReactivateAsync(Guid centerId, Guid adminId)
         {
-            await RoleGuard.RequireActiveAsync(_userRepository, adminId, "Admin", "Only an active administrator can change a sport center's status.");
-            var center = await _sportCenterRepository.GetByIdForAdminAsync(centerId) ?? throw new KeyNotFoundException("Sport center not found.");
+            await RoleGuard.RequireActiveAsync(_userRepository, adminId, "Admin", "Only active administrator can change sport center's status.");
+            var center = await _sportCenterRepository.GetByIdForAdminAsync(centerId) ?? throw new KeyNotFoundException("Sport center not found");
             if (center.Status != SportCenterStatus.Suspended)
                 throw new InvalidOperationException("Only a Suspended sport center can be reactivated.");
             if (!await _sportCenterRepository.UnsuspendAsync(centerId))
@@ -280,7 +273,7 @@ namespace SportManagement.Services.Implements
 
         private async Task<SportCenters> GetOwnedCenterAsync(Guid centerId, Guid ownerId)
         {
-            return await _sportCenterRepository.GetByIdAndOwnerAsync(centerId, ownerId) ?? throw new KeyNotFoundException("Sport center not found or you do not own this center.");
+            return await _sportCenterRepository.GetByIdAndOwnerAsync(centerId, ownerId) ?? throw new KeyNotFoundException("Sport center not found or access denied");
         }
 
         private async Task<SportCenterResponseDto> ToDetailDtoAsync(SportCenters center, Func<Fields, bool> fieldFilter)
@@ -289,12 +282,11 @@ namespace SportManagement.Services.Implements
             return ToDto(center, await _adminUnitService.FindWardAsync(center.WardCode), avg, count, fieldFilter);
         }
 
-        // RULE: The client sends only the ward code; the province is derived from it so the two can never disagree.
         private async Task<WardLocation> RequireWardAsync(string? wardCode)
         {
             if (string.IsNullOrWhiteSpace(wardCode))
-                throw new ArgumentException("Ward is required. Choose the province, then the ward of the sport center.");
-            return await _adminUnitService.FindWardAsync(wardCode) ?? throw new ArgumentException("Ward not found. Choose a ward from the list of the selected province.");
+                throw new ArgumentException("Ward is required. Choose the province, then the ward of the sport center");
+            return await _adminUnitService.FindWardAsync(wardCode) ?? throw new ArgumentException("Ward not found");
         }
 
         private static WardLocation? Lookup(IReadOnlyDictionary<string, WardLocation> wards, string? wardCode) => wardCode != null && wards.TryGetValue(wardCode, out var ward) ? ward : null;
@@ -315,13 +307,13 @@ namespace SportManagement.Services.Implements
             name = name?.Trim();
             address = address?.Trim();
             if (string.IsNullOrEmpty(name))
-                throw new ArgumentException("Center name is required.");
+                throw new ArgumentException("Center name is required");
             if (string.IsNullOrEmpty(address))
-                throw new ArgumentException("Address is required.");
+                throw new ArgumentException("Address is required");
             return (name, address);
         }
 
-        private Task EnsureOwnerIsActiveAsync(Guid ownerId) => RoleGuard.RequireActiveAsync(_userRepository, ownerId, "Owner", "Your account is not approved to manage sport centers.");
+        private Task EnsureOwnerIsActiveAsync(Guid ownerId) => RoleGuard.RequireActiveAsync(_userRepository, ownerId, "Owner", "Your account has not approved");
 
         private async Task SafeNotifyAsync(Func<Task> notify)
         {

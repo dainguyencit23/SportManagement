@@ -111,7 +111,7 @@ public sealed class SportCentersController : ControllerBase
     {
         var cancelledBookingIds = await _sportCenterService.SuspendAsync(id, User.GetUserId(), request.Reason);
         if (cancelledBookingIds is null)
-            return Conflict(new { message = "The sport center changed while it was being suspended. Please try again." });
+            return Conflict(new { message = "Sport center changed while it was being suspended. Please try again" });
         return Ok(new { cancelledBookingIds });
     }
 

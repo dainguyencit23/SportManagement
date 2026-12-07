@@ -1,4 +1,4 @@
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using SportManagement.DTOs.Page;
 using SportManagement.DTOs.Reviews;
 using SportManagement.Models;
@@ -41,8 +41,7 @@ namespace SportManagement.Services.Implements
         public async Task<PagedResultDto<ReviewResponseDto>> GetMineAsync(Guid userId, PaginationParams parameters)
         {
             if (userId == Guid.Empty)
-                throw new ArgumentException("Invalid user ID.");
-
+                throw new ArgumentException("Invalid user id");
             var (items, total) = await _reviewRepository.GetByUserAsync(userId, parameters.PageNumber, parameters.PageSize);
             return new PagedResultDto<ReviewResponseDto>(items.Select(r => ToDto(r)).ToList(), total, parameters.PageNumber, parameters.PageSize);
         }

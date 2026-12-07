@@ -16,10 +16,7 @@ public sealed partial class MockVnPayController : ControllerBase
     private readonly IWebHostEnvironment _environment;
     private readonly MockVnPayGateway _gateway;
 
-    public MockVnPayController(
-        IOptions<VnPayOptions> options,
-        IWebHostEnvironment environment,
-        MockVnPayGateway gateway)
+    public MockVnPayController(IOptions<VnPayOptions> options, IWebHostEnvironment environment, MockVnPayGateway gateway)
     {
         _options = options.Value;
         _environment = environment;
@@ -32,12 +29,10 @@ public sealed partial class MockVnPayController : ControllerBase
         if (!IsMockEnabled())
             return NotFound();
         if (!TryReadParameters(Request.Query, out var parameters))
-            return Problem("The payment link is missing valid VNPay parameters.", statusCode: StatusCodes.Status400BadRequest);
-
+            return Problem("Payment link is missing valid VNPay parameters", statusCode: StatusCodes.Status400BadRequest);
         var pageInfo = _gateway.GetMockPaymentPageInfo(parameters);
         if (!pageInfo.IsValid)
             return Problem(pageInfo.Message, statusCode: StatusCodes.Status400BadRequest);
-
         var bookingMatch = GuidPattern().Match(pageInfo.OrderInfo);
         return Ok(new MockPaymentPageResponse
         {
@@ -55,13 +50,11 @@ public sealed partial class MockVnPayController : ControllerBase
     {
         if (!IsMockEnabled())
             return NotFound();
-
         var parameters = request.Parameters
             .Where(parameter => parameter.Key.StartsWith("vnp_", StringComparison.Ordinal))
             .ToDictionary(parameter => parameter.Key, parameter => parameter.Value ?? string.Empty, StringComparer.Ordinal);
         if (parameters.Count == 0)
-            return Problem("The submitted payment link is missing valid VNPay parameters.", statusCode: StatusCodes.Status400BadRequest);
-
+            return Problem("Submitted payment link is missing valid VNPay parameters", statusCode: StatusCodes.Status400BadRequest);
         try
         {
             var returnUrl = await _gateway.CompleteMockPaymentAsync(parameters, request.ResponseCode);
@@ -75,13 +68,10 @@ public sealed partial class MockVnPayController : ControllerBase
 
     private bool IsMockEnabled()
     {
-        return _environment.IsDevelopment() &&
-               string.Equals(_options.Provider, "Mock", StringComparison.OrdinalIgnoreCase);
+        return _environment.IsDevelopment() && string.Equals(_options.Provider, "Mock", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool TryReadParameters(
-        IEnumerable<KeyValuePair<string, StringValues>> source,
-        out Dictionary<string, string> parameters)
+    private static bool TryReadParameters(IEnumerable<KeyValuePair<string, StringValues>> source, out Dictionary<string, string> parameters)
     {
         parameters = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (key, values) in source)
@@ -92,7 +82,6 @@ public sealed partial class MockVnPayController : ControllerBase
                 return false;
             parameters.Add(key, values[0] ?? string.Empty);
         }
-
         return parameters.Count > 0;
     }
 
