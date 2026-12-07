@@ -582,8 +582,9 @@ public sealed class RefundService : IRefundService
             return updated == 1;
         });
 
+        // The player was already told about the first failure, so a retry that fails again stays silent.
         if (mayRetry)
-            await CallGatewayAndApplyResultAsync(refundId, gatewayRequest);
+            await CallGatewayAndApplyResultAsync(refundId, gatewayRequest, notifyFailure: false);
     }
 
     private async Task EnsureRetryStillAllowedAsync(Guid refundId, Guid? ownerId)
@@ -902,7 +903,7 @@ public sealed class RefundService : IRefundService
             await CallGatewayAndApplyResultAsync(refundId, gatewayRequest);
     }
 
-    private async Task CallGatewayAndApplyResultAsync(Guid refundId, GatewayRefundRequest request)
+    private async Task CallGatewayAndApplyResultAsync(Guid refundId, GatewayRefundRequest request, bool notifyFailure = true)
     {
         GatewayRefundResult result;
         try
@@ -917,14 +918,15 @@ public sealed class RefundService : IRefundService
         }
 
         if (result.Status is GatewayRefundStatus.Succeeded or GatewayRefundStatus.Failed)
-            await ApplyDefinitiveGatewayResultAsync(refundId, result, RefundStatus.Processing, allowProcessing: false);
+            await ApplyDefinitiveGatewayResultAsync(refundId, result, RefundStatus.Processing, allowProcessing: false, notifyFailure);
     }
 
     private async Task<bool> ApplyDefinitiveGatewayResultAsync(
         Guid refundId,
         GatewayRefundResult result,
         RefundStatus expectedStatus,
-        bool allowProcessing)
+        bool allowProcessing,
+        bool notifyFailure = true)
     {
         var finalStatus = result.Status switch
         {
@@ -959,7 +961,7 @@ public sealed class RefundService : IRefundService
                 "refund completed",
                 refundId);
         }
-        else
+        else if (notifyFailure)
         {
             await NotifySafelyAsync(
                 () => _notificationService.NotifyRefundFailedAsync(refundId),
