@@ -5,41 +5,39 @@
  */
 namespace SportManagement.Services.Implements;
 
-/// <summary>Contains provider selection and VNPay-shaped settings used by the mock and future sandbox adapter.</summary>
 public sealed class VnPayOptions
 {
-    /// <summary>Gets or sets the adapter provider; Mock is the only implemented provider.</summary>
+    // Gets or sets the adapter provider; Mock is the only implemented provider.>
     public string Provider { get; set; } = "Mock";
 
-    /// <summary>Gets or sets the merchant code sent as vnp_TmnCode.</summary>
+    // Gets or sets the merchant code sent as vnp_TmnCode.
     public string TmnCode { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the HMAC-SHA512 signing secret; this value must never be logged.</summary>
+    // Gets or sets the HMAC-SHA512 signing secret; this value must never be logged.
     public string HashSecret { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the absolute mock-page URL or future VNPay sandbox payment base URL.</summary>
+    // Gets or sets the absolute mock-page URL or future VNPay sandbox payment base URL.
     public string PayUrl { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the absolute application return endpoint URL used after a mock decision.</summary>
+    // Gets or sets the absolute application return endpoint URL used after a mock decision.
     public string ReturnUrl { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the optional absolute frontend URL the browser is redirected to after the return callback.</summary>
+    // Gets or sets the optional absolute frontend URL the browser is redirected to after the return callback.
     public string? FrontendReturnUrl { get; set; }
 
-    /// <summary>Gets or sets the absolute application IPN endpoint URL used by the mock's signed HTTP GET.</summary>
+    // Gets or sets the absolute application IPN endpoint URL used by the mock's signed HTTP GET.
     public string IpnUrl { get; set; } = string.Empty;
 
-    /// <summary>Gets or sets the optional absolute merchant query/refund API URL for a future sandbox adapter.</summary>
+    // Gets or sets the optional absolute merchant query/refund API URL for a future sandbox adapter.
     public string? MerchantApiUrl { get; set; }
 
-    /// <summary>Gets or sets whether the mock sends each payment IPN twice to exercise callback idempotency.</summary>
+    // Gets or sets whether the mock sends each payment IPN twice to exercise callback idempotency.
     public bool SendDuplicateIpn { get; set; }
 
-    /// <summary>Gets or sets whether mock callbacks deliberately use an invalid signature for development testing.</summary>
+    // Gets or sets whether mock callbacks deliberately use an invalid signature for development testing.
     public bool ForceBadSignature { get; set; }
 
-    /// <summary>Validates required merchant values and absolute HTTP(S) URLs at adapter use time.</summary>
-    /// <exception cref="InvalidOperationException">A required setting is empty or a configured URL is malformed.</exception>
+    // Validates required merchant values and absolute HTTP(S) URLs at adapter use time.
     public void Validate()
     {
         if (string.IsNullOrWhiteSpace(TmnCode))
@@ -56,10 +54,6 @@ public sealed class VnPayOptions
             ValidateUrl(MerchantApiUrl, "PaymentGateway:MerchantApiUrl");
     }
 
-    /// <summary>Validates one configured URL without exposing any secret setting in an error.</summary>
-    /// <param name="value">The configured absolute URL to validate.</param>
-    /// <param name="settingName">The configuration key included in a safe validation error.</param>
-    /// <exception cref="InvalidOperationException">The URL is not absolute HTTP or HTTPS.</exception>
     private static void ValidateUrl(string value, string settingName)
     {
         if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
