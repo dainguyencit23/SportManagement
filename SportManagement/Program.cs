@@ -41,11 +41,11 @@ GoogleCredential? firebaseCredential = null;
 
 if (!string.IsNullOrWhiteSpace(firebaseJson))
 {
-    firebaseCredential = GoogleCredential.FromJson(firebaseJson);
+    firebaseCredential = CredentialFactory.FromJson<ServiceAccountCredential>(firebaseJson).ToGoogleCredential();
 }
 else if (!string.IsNullOrWhiteSpace(firebasePath) && File.Exists(firebasePath))
 {
-    firebaseCredential = GoogleCredential.FromFile(firebasePath);
+    firebaseCredential = CredentialFactory.FromFile<ServiceAccountCredential>(firebasePath).ToGoogleCredential();
 }
 
 if (firebaseCredential != null && FirebaseApp.DefaultInstance == null)
@@ -56,7 +56,8 @@ if (firebaseCredential != null && FirebaseApp.DefaultInstance == null)
     });
 }
 
-//repositories
+// Register each interface with its implementation
+
 builder.Services.AddScoped<IBookingRecoveryRepository, BookingRecoveryRepository>();
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IBookingServiceRepository, BookingServiceRepository>();
@@ -75,7 +76,6 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
-//services
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IFavoriteService, FavoriteService>();
 builder.Services.AddScoped<IBookingSlotService, BookingSlotService>();
@@ -88,14 +88,15 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
 builder.Services.AddScoped<IUserService, UserService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
-builder.Services.Configure<RefundPolicyOptions>(builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
+builder.Services.Configure<RefundPolicyOptions>(
+    builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
 builder.Services.AddScoped<IPaymentService, PaymentService>();
-builder.Services.Configure<PaymentOptions>(builder.Configuration.GetSection(PaymentOptions.SectionName));
+builder.Services.Configure<PaymentOptions>(
+    builder.Configuration.GetSection(PaymentOptions.SectionName));
 
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<InMemoryGatewayTransactionStore>();
 builder.Services.AddSingleton<MockVnPayGateway>();
-
 if (useMockPaymentGateway)
 {
     builder.Services.AddSingleton<IPaymentGateway>(services => services.GetRequiredService<MockVnPayGateway>());
@@ -116,18 +117,22 @@ builder.Services.AddScoped<IReviewService, ReviewService>();
 builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
 builder.Services.AddScoped<ITimeSlotService, TimeSlotService>();
 
-// upload Images
-builder.Services.Configure<FileStorageOptions>(builder.Configuration.GetSection(FileStorageOptions.SectionName));
+// Uploaded images (sport center photos, avatars) are stored on disk under FileStorage:RootPath.
+builder.Services.Configure<FileStorageOptions>(
+    builder.Configuration.GetSection(FileStorageOptions.SectionName));
 builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
 
-// email configuration
-builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
-// slot-hold duration.
-builder.Services.Configure<HoldSlotOptions>(builder.Configuration.GetSection("HoldSlot"));
-builder.Services.Configure<RecoverySettings>(builder.Configuration.GetSection(RecoverySettings.SectionName));
-// vnpay-shaped mock 
-builder.Services.Configure<VnPayOptions>(builder.Configuration.GetSection("PaymentGateway"));
-builder.Services.Configure<SportManagement.Services.BackgroundJobs.BackgroundJobsOptions>(builder.Configuration.GetSection(SportManagement.Services.BackgroundJobs.BackgroundJobsOptions.SectionName));
+// Email configuration
+builder.Services.Configure<EmailOptions>(
+    builder.Configuration.GetSection("Email"));
+builder.Services.Configure<HoldSlotOptions>(
+    builder.Configuration.GetSection("HoldSlot"));
+builder.Services.Configure<RecoverySettings>(
+    builder.Configuration.GetSection(RecoverySettings.SectionName));
+builder.Services.Configure<VnPayOptions>(
+    builder.Configuration.GetSection("PaymentGateway"));
+builder.Services.Configure<SportManagement.Services.BackgroundJobs.BackgroundJobsOptions>(
+    builder.Configuration.GetSection(SportManagement.Services.BackgroundJobs.BackgroundJobsOptions.SectionName));
 builder.Services.AddHostedService<SportManagement.Services.BackgroundJobs.BackgroundJobsService>();
 
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
@@ -143,21 +148,25 @@ else
     throw new InvalidOperationException("Email:Host must be configured outside Development.");
 }
 
-// signalR
+// SignalR
 builder.Services.AddSignalR();
-// add services to the container.
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() is { Length: > 0 } configuredOrigins
+    ? configuredOrigins
+    : new[] { "http://localhost:5173" };
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
+    .WithOrigins(corsOrigins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials()));
 builder.Services.AddControllers();
-// turns service exceptions into status code (404, 400, 403, 409...).
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-
 builder.Services.AddEndpointsApiExplorer();
-//builder.Services.AddSwaggerGen();
 builder.Services.AddSwaggerGen(c =>
 {
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "AccessToken from /api/auth/login.",
+        Description = "Dán accessToken từ /api/auth/login vào đây, KHÔNG gõ chữ \"Bearer\" (Swagger tự thêm).",
         Name = "Authorization",
         In = ParameterLocation.Header,
         Type = SecuritySchemeType.Http,
@@ -179,8 +188,9 @@ builder.Services.AddSwaggerGen(c =>
         }
     });
 });
-// authentication & JWT
-var key = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is not configured.");
+// Authentication and JWT
+var key = builder.Configuration["Jwt:Key"]
+    ?? throw new InvalidOperationException("Jwt:Key is not configured.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 .AddJwtBearer(options =>
 {
@@ -188,7 +198,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     {
         ValidateIssuer = true,
         ValidateAudience = true,
-        //nếu hay bị lỗi 401 thì có thể chuyển ValidateIssuer và ValidateAudience thành false
+        // If 401 errors keep happening, ValidateIssuer and ValidateAudience can be set to false
         ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
@@ -236,7 +246,6 @@ builder.Services.AddAuthorization();
 var app = builder.Build();
 if (!useMockPaymentGateway)
     app.Logger.LogWarning("No production payment gateway is configured; payments are unavailable in this environment.");
-
 app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
@@ -245,7 +254,7 @@ if (app.Environment.IsDevelopment())
 }
 app.UseHttpsRedirection();
 
-// uploaded files at FileStorage:RequestPath (default /uploads).
+// Serves uploaded files at FileStorage:RequestPath (default /uploads).
 var fileStorageOptions = app.Configuration.GetSection(FileStorageOptions.SectionName).Get<FileStorageOptions>() ?? new FileStorageOptions();
 var uploadsRoot = fileStorageOptions.ResolveRoot(app.Environment.ContentRootPath);
 Directory.CreateDirectory(uploadsRoot);
@@ -256,6 +265,7 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = ctx => ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff"
 });
 
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

@@ -1,4 +1,4 @@
-﻿using SportManagement.DTOs.Fields;
+using SportManagement.DTOs.Fields;
 
 namespace SportManagement.DTOs.SportCenters
 {
@@ -19,6 +19,8 @@ namespace SportManagement.DTOs.SportCenters
         public string? ThumbnailUrl { get; set; }
         public double? AverageRating { get; set; }
         public int ReviewCount { get; set; }
+        public decimal? MinPricePerSlot { get; set; }
+        public List<string> FieldTypes { get; set; } = new();
         public List<SportCenterImageDto> Images { get; set; } = new();
         public List<FieldResponseDto> Fields { get; set; } = new();
     }

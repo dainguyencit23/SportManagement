@@ -896,8 +896,25 @@ namespace SportManagement.Services.Implements
                 CheckInCode = booking.CheckInCode,
                 CreatedAt = booking.CreatedAt,
                 CancelledAt = booking.CancelledAt,
-                CancellationReason = GetDisplayCancellationReason(booking.CancellationReason)
+                CancellationReason = GetDisplayCancellationReason(booking.CancellationReason),
+                FieldName = booking.Field?.FieldName,
+                FieldType = booking.Field?.FieldType,
+                SportCenterId = booking.Field?.SportCenterId,
+                SportCenterName = booking.Field?.SportCenter?.CenterName,
+                SportCenterAddress = booking.Field?.SportCenter?.Address,
+                StartTime = booking.BookingSlots.Select(slot => slot.Slot?.StartTime).Where(time => time.HasValue).Min(),
+                EndTime = booking.BookingSlots.Select(slot => slot.Slot?.EndTime).Where(time => time.HasValue).Max(),
+                ActiveRecoveryId = GetActiveRecovery(booking)?.Id,
+                RecoveryExpiresAt = GetActiveRecovery(booking)?.ExpiresAt
             };
+        }
+
+        private static BookingRecoveries? GetActiveRecovery(Bookings booking)
+        {
+            return booking.BookingRecoveries
+                .Where(r => r.Status is BookingRecoveryStatus.Pending or BookingRecoveryStatus.OptionsAvailable or BookingRecoveryStatus.AwaitingUserConfirmation or BookingRecoveryStatus.Failed)
+                .OrderByDescending(r => r.CreatedAt)
+                .FirstOrDefault();
         }
 
         private static BookingDetailDto MapToDetailDto(Bookings booking)
@@ -914,6 +931,15 @@ namespace SportManagement.Services.Implements
             response.CreatedAt = baseResponse.CreatedAt;
             response.CancelledAt = baseResponse.CancelledAt;
             response.CancellationReason = baseResponse.CancellationReason;
+            response.FieldName = baseResponse.FieldName;
+            response.FieldType = baseResponse.FieldType;
+            response.SportCenterId = baseResponse.SportCenterId;
+            response.SportCenterName = baseResponse.SportCenterName;
+            response.SportCenterAddress = baseResponse.SportCenterAddress;
+            response.StartTime = baseResponse.StartTime;
+            response.EndTime = baseResponse.EndTime;
+            response.ActiveRecoveryId = baseResponse.ActiveRecoveryId;
+            response.RecoveryExpiresAt = baseResponse.RecoveryExpiresAt;
             response.BookingSlots = booking.BookingSlots
                 .OrderBy(slot => slot.Slot?.StartTime)
                 .ThenBy(slot => slot.SlotId)

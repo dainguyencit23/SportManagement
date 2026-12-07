@@ -18,12 +18,13 @@ namespace SportManagement.Repositories.Implements
         {
             return await _context.Bookings
                 .Include(b => b.Field)
-                    .ThenInclude(f => f.SportCenter)
+                    .ThenInclude(f => f!.SportCenter)
                 .Include(b => b.BookingSlots)
                     .ThenInclude(bs => bs.Slot)
                 .Include(b => b.BookingServices)
                     .ThenInclude(bs => bs.Service)
                 .Include(b => b.Payments)
+                .Include(b => b.BookingRecoveries.Where(r => r.Status == BookingRecoveryStatus.Pending || r.Status == BookingRecoveryStatus.OptionsAvailable || r.Status == BookingRecoveryStatus.AwaitingUserConfirmation || r.Status == BookingRecoveryStatus.Failed))
                 .FirstOrDefaultAsync(b => b.Id == id);
         }
 
@@ -41,12 +42,13 @@ namespace SportManagement.Repositories.Implements
             var query = _context.Bookings
                 .Where(b => b.UserId == userId)
                 .Include(b => b.Field)
-                    .ThenInclude(f => f.SportCenter)
+                    .ThenInclude(f => f!.SportCenter)
                 .Include(b => b.BookingSlots)
                     .ThenInclude(bs => bs.Slot)
                 .Include(b => b.BookingServices)
                     .ThenInclude(bs => bs.Service)
                 .Include(b => b.Payments)
+                .Include(b => b.BookingRecoveries.Where(r => r.Status == BookingRecoveryStatus.Pending || r.Status == BookingRecoveryStatus.OptionsAvailable || r.Status == BookingRecoveryStatus.AwaitingUserConfirmation || r.Status == BookingRecoveryStatus.Failed))
                 .AsNoTracking();
             var totalCount = await query.CountAsync();
             var items = await query
@@ -146,7 +148,7 @@ namespace SportManagement.Repositories.Implements
                 b.UserId == userId &&
                 b.Status == BookingStatus.Confirmed &&
                 (b.BookingDate > today ||
-                 (b.BookingDate == today && b.BookingSlots.Any(bs => bs.Slot.EndTime > time))));
+                 (b.BookingDate == today && b.BookingSlots.Any(bs => bs.Slot!.EndTime > time))));
         }
 
         public async Task<bool> TryCancelAsync(Guid bookingId, IReadOnlyCollection<BookingStatus> allowedStatuses, string reason, DateTime cancelledAt)

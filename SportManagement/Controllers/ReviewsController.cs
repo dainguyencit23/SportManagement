@@ -33,6 +33,10 @@ public sealed class ReviewsController : ControllerBase
     public async Task<ActionResult<RatingSummary>> GetRatingSummary(Guid sportCenterId) => Ok(await _reviewService.GetRatingSummaryAsync(sportCenterId));
 
     [Authorize]
+    [HttpGet("mine")]
+    public async Task<ActionResult<PagedResultDto<ReviewResponseDto>>> GetMine([FromQuery] PaginationParams parameters) => Ok(await _reviewService.GetMineAsync(User.GetUserId(), parameters));
+
+    [Authorize]
     [HttpPost]
     public async Task<ActionResult<ReviewResponseDto>> Create([FromBody] CreateReviewDto request)
     {

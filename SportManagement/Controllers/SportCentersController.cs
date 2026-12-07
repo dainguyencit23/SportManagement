@@ -22,7 +22,7 @@ public sealed class SportCentersController : ControllerBase
     }
 
     [HttpGet]
-    public async Task<ActionResult<PagedResultDto<SportCenterResponseDto>>> Search([FromQuery] string? keyword, [FromQuery] PaginationParams parameters) => Ok(await _sportCenterService.SearchActiveAsync(keyword, parameters));
+    public async Task<ActionResult<PagedResultDto<SportCenterResponseDto>>> Search([FromQuery] string? keyword, [FromQuery] string? fieldType, [FromQuery] PaginationParams parameters) => Ok(await _sportCenterService.SearchActiveAsync(keyword, parameters, fieldType));
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<SportCenterResponseDto>> GetById(Guid id)

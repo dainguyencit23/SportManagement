@@ -18,7 +18,7 @@ namespace SportManagement.Repositories.Implements
         {
             return await _context.Refunds
                 .Include(r => r.Payment)
-                    .ThenInclude(payment => payment.Booking)
+                    .ThenInclude(payment => payment!.Booking)
                 .FirstOrDefaultAsync(r => r.Id == id);
         }
 
