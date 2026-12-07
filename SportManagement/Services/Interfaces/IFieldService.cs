@@ -8,7 +8,6 @@ namespace SportManagement.Services.Interfaces
         Task<FieldResponseDto?> GetActiveByIdAsync(Guid fieldId);
         Task<PagedResultDto<FieldResponseDto>> GetActiveAsync(PaginationParams parameters, string? fieldType = null);
         Task<PagedResultDto<FieldResponseDto>> GetActiveByCenterAsync(Guid sportCenterId, PaginationParams parameters, string? fieldType = null);
-
         Task<IEnumerable<FieldResponseDto>> GetByCenterForOwnerAsync(Guid sportCenterId, Guid ownerId);
         Task<FieldResponseDto?> GetOwnerFieldAsync(Guid fieldId, Guid ownerId);
         Task<FieldResponseDto> CreateAsync(Guid ownerId, CreateFieldDto request);
