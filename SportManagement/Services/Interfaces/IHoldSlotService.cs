@@ -10,6 +10,7 @@ namespace SportManagement.Services.Interfaces
         Task<IEnumerable<HoldSlotResponseDto>> GetActiveByUserAsync(Guid userId);
         Task<bool> IsSlotHeldAsync(Guid fieldId, Guid slotId, DateTime bookingDate);
         Task ReleaseAsync(Guid holdSlotId, Guid userId);
+        Task ConfirmAsync(Guid holdSlotId, Guid userId);
         Task ReleaseExpiredAsync(DateTime currentTime);
         Task ValidateOwnershipAsync(Guid holdSlotId, Guid userId);
     }

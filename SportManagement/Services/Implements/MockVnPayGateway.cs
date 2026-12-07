@@ -170,6 +170,10 @@ public sealed class MockVnPayGateway : IPaymentGateway
 
         lock (transaction.SyncRoot)
         {
+            // RULE: like VNPay querydr (code 91), an unpaid transaction past its expiry is reported as not found.
+            if (transaction.Status == GatewayTransactionStatus.Pending && DateTime.UtcNow > transaction.Request.ExpiresAtUtc)
+                return Task.FromResult(new GatewayTransactionResult { Status = GatewayTransactionStatus.NotFound });
+
             return Task.FromResult(new GatewayTransactionResult
             {
                 Status = transaction.Status,

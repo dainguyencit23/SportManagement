@@ -200,6 +200,28 @@ namespace SportManagement.Services.Implements
             throw new InvalidOperationException("The hold slot could not be released because its state changed.");
         }
 
+        /// <summary>Marks an Active hold owned by the user as Confirmed after it has been converted into a booking.</summary>
+        /// <remarks>Does not open a transaction; the booking flow calls it inside its own transaction.</remarks>
+        public async Task ConfirmAsync(Guid holdSlotId, Guid userId)
+        {
+            if (holdSlotId == Guid.Empty)
+                throw new ArgumentException("Hold slot ID must not be empty.", nameof(holdSlotId));
+
+            if (userId == Guid.Empty)
+                throw new ArgumentException("User ID must not be empty.", nameof(userId));
+
+            var updatedRows = await _context.HoldSlots
+                .Where(currentHold => currentHold.Id == holdSlotId
+                    && currentHold.UserId == userId
+                    && currentHold.Status == HoldSlotStatus.Active)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(
+                    currentHold => currentHold.Status,
+                    HoldSlotStatus.Confirmed));
+
+            if (updatedRows == 0)
+                throw new InvalidOperationException("The hold slot is no longer active.");
+        }
+
         /// <summary>Marks overdue active holds as expired (Figure 28).</summary>
         /// <remarks>currentTime must be UTC; this method does not open a transaction.</remarks>
         public async Task ReleaseExpiredAsync(DateTime currentTime)
