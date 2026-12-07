@@ -40,6 +40,11 @@ public sealed class RefundsController : ControllerBase
         => Ok(await _refundService.GetFailedByOwnerAsync(User.GetUserId(), pagination));
 
     [Authorize(Roles = "Owner")]
+    [HttpGet("resolved")]
+    public async Task<ActionResult<PagedResultDto<PendingRefundRequestDto>>> GetResolved([FromQuery] PaginationParams pagination)
+        => Ok(await _refundService.GetResolvedByOwnerAsync(User.GetUserId(), pagination));
+
+    [Authorize(Roles = "Owner")]
     [HttpPost("{id:guid}/approve")]
     public async Task<ActionResult<RefundDetailDto>> Approve(Guid id)
         => Ok(await _refundService.ApproveAsync(new ApproveRefundDto { RefundId = id, OwnerId = User.GetUserId() }));

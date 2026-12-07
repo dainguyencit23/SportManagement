@@ -9,7 +9,6 @@ namespace SportManagement.Models
         Processing = 2,
         Succeeded = 3,
         Failed = 4,
-        // ADDED: Owner review outcomes.
         Approved = 5,
         Rejected = 6
     }
@@ -29,7 +28,6 @@ namespace SportManagement.Models
         public string? IdempotencyKey { get; set; }
         [StringLength(500)]
         public string? Reason { get; set; }
-        // ADDED: Gateway and owner review metadata.
         [StringLength(100)]
         public string? GatewayTransactionNo { get; set; }
         [StringLength(20)]

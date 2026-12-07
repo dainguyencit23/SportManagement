@@ -20,10 +20,11 @@ namespace SportManagement.Repositories.Implements
                 sc,
                 sc.Images.Select(i => i.ImageUrl).FirstOrDefault(),
                 sc.Reviews.Average(r => (double?)r.Rating),
-                sc.Reviews.Count()));
+                sc.Reviews.Count(),
+                sc.Fields.Where(f => f.Status == FieldStatus.Active).Min(f => f.PricePerSlot),
+                sc.Fields.Where(f => f.Status == FieldStatus.Active).Select(f => f.FieldType).Distinct().ToList()));
         }
 
-        // player
         public async Task<SportCenters?> GetByIdAsync(Guid id)
         {
             return await _context.SportCenters
@@ -40,7 +41,7 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(sc => sc.Id == id && sc.Status == SportCenterStatus.Active);
         }
 
-        public async Task<(IEnumerable<SportCenterListItem> Items, int TotalCount)> SearchActiveAsync(string? keyword, int pageNumber, int pageSize)
+        public async Task<(IEnumerable<SportCenterListItem> Items, int TotalCount)> SearchActiveAsync(string? keyword, int pageNumber, int pageSize, string? fieldType = null)
         {
             ValidatePagination(ref pageNumber, ref pageSize);
 
@@ -54,6 +55,12 @@ namespace SportManagement.Repositories.Implements
                 query = query.Where(sc => sc.CenterName.Contains(k) || sc.Address.Contains(k));
             }
 
+            if (!string.IsNullOrWhiteSpace(fieldType))
+            {
+                var type = fieldType.Trim();
+                query = query.Where(sc => sc.Fields.Any(f => f.Status == FieldStatus.Active && f.FieldType == type));
+            }
+
             var totalCount = await query.CountAsync();
             var items = await ToListItems(query.OrderByDescending(sc => sc.CreatedAt))
                 .Skip((pageNumber - 1) * pageSize)
@@ -63,7 +70,6 @@ namespace SportManagement.Repositories.Implements
             return (items, totalCount);
         }
 
-        // owner
         public async Task<IEnumerable<SportCenterListItem>> GetByOwnerAsync(Guid ownerId)
         {
             var query = _context.SportCenters
@@ -90,7 +96,6 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(sc => sc.Id == id && sc.OwnerId == ownerId && sc.Status != SportCenterStatus.Inactive);
         }
 
-        // admin
         public async Task<(IEnumerable<SportCenters> Items, int TotalCount)> SearchForAdminAsync(string? keyword, SportCenterStatus? status, int pageNumber, int pageSize)
         {
             ValidatePagination(ref pageNumber, ref pageSize);
@@ -127,7 +132,7 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(sc => sc.Id == id);
         }
 
-        // owner - thêm, xóa, sửa
+        // Owner: create, update, delete
         public async Task AddAsync(SportCenters center)
         {
             await _context.SportCenters.AddAsync(center);
@@ -145,7 +150,7 @@ namespace SportManagement.Repositories.Implements
             existingCenter.Address = center.Address;
             existingCenter.Description = center.Description;
 
-            // Không cập nhật OwnerId, Status, CreatedAt.
+            // OwnerId, Status and CreatedAt are not updated.
 
             await _context.SaveChangesAsync();
         }
@@ -172,7 +177,7 @@ namespace SportManagement.Repositories.Implements
             return true;
         }
 
-        // admin gỡ bỏ đình chỉ
+        // Admin lifts a suspension
         public async Task<bool> UnsuspendAsync(Guid id)
         {
             var sportCenter = await _context.SportCenters
@@ -204,7 +209,6 @@ namespace SportManagement.Repositories.Implements
             return rows.ToDictionary(x => x.Id, x => (x.Average, x.Count));
         }
 
-        // images
 
         public async Task<SportCenterImages?> GetImageAsync(Guid imageId, Guid sportCenterId)
         {

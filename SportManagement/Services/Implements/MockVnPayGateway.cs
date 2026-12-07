@@ -8,7 +8,6 @@ using System.Globalization;
 using System.Net;
 using Microsoft.Extensions.Options;
 using SportManagement.DTOs.Payments.Gateway;
-using SportManagement.Services.Exceptions;
 using SportManagement.Services.Interfaces;
 
 namespace SportManagement.Services.Implements;
@@ -26,7 +25,7 @@ public sealed class MockVnPayGateway : IPaymentGateway
     /// <summary>Configuration section values for the VNPay-shaped mock.</summary>
     private readonly VnPayOptions _options;
 
-    /// <summary>Factory used to send signed mock IPN GET requests without coupling to Wave 4 endpoints.</summary>
+    /// <summary>Factory used to send signed mock IPN GET requests.</summary>
     private readonly IHttpClientFactory _httpClientFactory;
 
     /// <summary>Logger for non-fatal mock IPN delivery failures; parameter values and signing secrets are never logged.</summary>
@@ -123,7 +122,6 @@ public sealed class MockVnPayGateway : IPaymentGateway
         if (!VnPaySignature.VerifyCallbackSignature(parameters, _options.HashSecret))
             return Task.FromResult(new GatewayCallbackResult { IsSignatureValid = false });
 
-        // ADDED: A valid signature is not sufficient if it targets a different merchant account.
         if (!string.Equals(GetParameter(parameters, "vnp_TmnCode"), _options.TmnCode, StringComparison.Ordinal))
             return Task.FromResult(new GatewayCallbackResult { IsSignatureValid = false });
 
@@ -260,7 +258,6 @@ public sealed class MockVnPayGateway : IPaymentGateway
             if (_store.TryGetRefund(request.RefundId, out var previousRefund))
             {
                 // RULE: Identical RefundId parameters return the original result; changed refund identity gets 94.
-                // ADDED: Replay identity also includes the original gateway transaction number and payment date.
                 if (!string.Equals(previousRefund!.MerchantReference, request.MerchantReference, StringComparison.Ordinal) ||
                     previousRefund.Amount != request.Amount ||
                     previousRefund.IsFullRefund != request.IsFullRefund ||
@@ -508,7 +505,6 @@ public sealed class MockVnPayGateway : IPaymentGateway
                 if (_options.ForceBadSignature)
                     resultParameters["vnp_SecureHash"] = new string('0', 128);
 
-                // The gateway's mock transaction records the selected outcome; only Wave 4's IPN handler may update app payment state.
                 transaction.Status = isSuccess ? GatewayTransactionStatus.Succeeded : GatewayTransactionStatus.Failed;
                 transaction.GatewayTransactionNo = gatewayTransactionNo;
                 transaction.ResponseCode = responseCode;
@@ -518,7 +514,6 @@ public sealed class MockVnPayGateway : IPaymentGateway
             }
         }
 
-        // RULE: IPN is the state-changing callback; ReturnUrl is display-only for Wave 4 and may currently return 404.
         await SendIpnAsync(finalParameters);
         return BuildUrl(_options.ReturnUrl, VnPaySignature.BuildQueryString(finalParameters));
     }
@@ -650,15 +645,13 @@ public sealed class MockVnPayGateway : IPaymentGateway
         {
             try
             {
-                // The mock must not hang for HttpClient's default 100 seconds while Wave 4's IPN endpoint is absent or slow.
                 using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
                 using var response = await client.GetAsync(ipnUrl, timeout.Token);
                 if (!response.IsSuccessStatusCode)
-                    _logger.LogWarning("Mock VNPay IPN returned HTTP {StatusCode}; the Wave 4 endpoint may not exist yet.", (int)response.StatusCode);
+                    _logger.LogWarning("Mock VNPay IPN returned HTTP {StatusCode}.", (int)response.StatusCode);
             }
             catch (Exception exception)
             {
-                // Until Wave 4 implements the IPN route, a local 404 or connection failure is expected and non-fatal.
                 _logger.LogWarning("Mock VNPay IPN delivery failed with {ExceptionType}; the browser return will continue.", exception.GetType().Name);
             }
         }

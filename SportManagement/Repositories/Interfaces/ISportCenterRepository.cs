@@ -1,4 +1,4 @@
-﻿using SportManagement.Models;
+using SportManagement.Models;
 
 namespace SportManagement.Repositories.Interfaces
 {
@@ -12,7 +12,7 @@ namespace SportManagement.Repositories.Interfaces
         Task<SportCenters?> GetByIdAsync(Guid id);
         Task<SportCenters?> GetActiveDetailAsync(Guid id);
 
-        Task<(IEnumerable<SportCenterListItem> Items, int TotalCount)> SearchActiveAsync(string? keyword, int pageNumber, int pageSize);
+        Task<(IEnumerable<SportCenterListItem> Items, int TotalCount)> SearchActiveAsync(string? keyword, int pageNumber, int pageSize, string? fieldType = null);
 
         // Owner
         Task<IEnumerable<SportCenterListItem>> GetByOwnerAsync(Guid ownerId);
@@ -43,5 +43,7 @@ namespace SportManagement.Repositories.Interfaces
         SportCenters Center,
         string? ThumbnailUrl,
         double? AverageRating,
-        int ReviewCount);
+        int ReviewCount,
+        decimal? MinPricePerSlot = null,
+        List<string>? FieldTypes = null);
 }

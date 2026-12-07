@@ -1,24 +1,24 @@
 ﻿namespace SportManagement.Services.Interfaces
 {
     /// <summary>
-    /// Thao tác dùng chung của các service recovery (đóng recovery quá hạn, nhả claim, hoàn tiền, thông báo an toàn).
+    /// Operations shared by the recovery services (close expired recoveries, release claims, refund, notify safely).
     /// </summary>
     public interface IRecoveryClosureService
     {
-        // Đóng một recovery quá hạn (idempotent): Expired + hủy booking còn hiệu lực + thông báo + hoàn tiền.
-        // Recovery Awaiting treo quá hạn được đóng băng sang Failed (cần đối soát khoản thu) rồi mới đóng hẳn;
-        // gọi lại trên recovery Failed để đối soát tiếp. Trả về true nếu lần gọi này thực sự đóng recovery.
+        // Close an expired recovery (idempotent): Expired + cancel the active booking + notify + refund.
+        // A stuck Awaiting recovery past its expiry is first frozen as Failed (payment needs reconciliation) before it is fully closed;
+        // call again on a Failed recovery to continue reconciling. Returns true if this call actually closed the recovery.
         Task<bool> ExpireRecoveryAsync(Guid recoveryId);
         // Close only unclaimed offers after another booking workflow has changed the booking state.
         Task<bool> CloseForBookingAsync(Guid bookingId);
-        // Nhả claim AwaitingUserConfirmation -> OptionsAvailable (best effort, không ném lỗi)
+        // Release an AwaitingUserConfirmation claim -> OptionsAvailable (best effort, does not throw)
         Task ReleaseClaimAsync(Guid recoveryId, Guid? selectedOptionId = null);
-        // Hoàn đúng số tiền yêu cầu; lỗi không làm hỏng nghiệp vụ đã hoàn tất.
+        // Refund exactly the requested amount; a failure does not break the completed business operation.
         Task<bool> RefundAsync(Guid bookingId, decimal amount, string reason, string idempotencyKey);
         Task<bool> RefundPaymentAsync(Guid paymentId, decimal amount, string reason, string idempotencyKey);
-        // Hoàn toàn bộ net paid của booking (không ném lỗi, ghi log Critical nếu thất bại)
+        // Refund the booking's full net paid amount (does not throw, logs Critical on failure)
         Task<bool> RefundNetPaidAsync(Guid bookingId, string reason);
-        // Gửi thông báo mà lỗi không được làm hỏng hay chặn nghiệp vụ; trả về false nếu gửi lỗi
+        // Send a notification whose failure must not break or block the business operation; returns false if sending failed
         Task<bool> TrySendNotificationAsync(Func<Task> send, string what, Guid id);
     }
 }

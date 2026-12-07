@@ -1,4 +1,4 @@
-﻿using SportManagement.DTOs.AdminUnits;
+using SportManagement.DTOs.AdminUnits;
 using SportManagement.DTOs.Fields;
 using SportManagement.DTOs.Page;
 using SportManagement.DTOs.Refunds.Requests;
@@ -36,9 +36,9 @@ namespace SportManagement.Services.Implements
             return center == null ? null : await ToDetailDtoAsync(center, f => f.Status == FieldStatus.Active);
         }
 
-        public async Task<PagedResultDto<SportCenterResponseDto>> SearchActiveAsync(string? keyword, PaginationParams parameters)
+        public async Task<PagedResultDto<SportCenterResponseDto>> SearchActiveAsync(string? keyword, PaginationParams parameters, string? fieldType = null)
         {
-            var (items, total) = await _sportCenterRepository.SearchActiveAsync(keyword, parameters.PageNumber, parameters.PageSize);
+            var (items, total) = await _sportCenterRepository.SearchActiveAsync(keyword, parameters.PageNumber, parameters.PageSize, fieldType);
             var wards = await _adminUnitService.GetWardLookupAsync();
             return new PagedResultDto<SportCenterResponseDto>(items.Select(i => ToDto(i, wards)).ToList(), total, parameters.PageNumber, parameters.PageSize);
         }
@@ -201,7 +201,7 @@ namespace SportManagement.Services.Implements
             var wards = await _adminUnitService.GetWardLookupAsync();
             foreach (var center in list)
             {
-                ratings.TryGetValue(center.Id, out var r);          // trung tâm chưa có review: (null, 0)
+                ratings.TryGetValue(center.Id, out var r);          // center has no reviews: (null, 0)
                 var dto = ToDto(center, Lookup(wards, center.WardCode), r.Average, r.Count, _ => false);
                 dto.Images.Clear();
                 result.Add(dto);
@@ -334,7 +334,9 @@ namespace SportManagement.Services.Implements
                 CreatedAt = item.Center.CreatedAt,
                 ThumbnailUrl = item.ThumbnailUrl,
                 AverageRating = item.AverageRating,
-                ReviewCount = item.ReviewCount
+                ReviewCount = item.ReviewCount,
+                MinPricePerSlot = item.MinPricePerSlot,
+                FieldTypes = item.FieldTypes ?? new List<string>()
             };
             ApplyLocation(dto, Lookup(wards, item.Center.WardCode));
             return dto;

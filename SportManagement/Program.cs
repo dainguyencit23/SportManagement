@@ -41,11 +41,11 @@ GoogleCredential? firebaseCredential = null;
 
 if (!string.IsNullOrWhiteSpace(firebaseJson))
 {
-    firebaseCredential = GoogleCredential.FromJson(firebaseJson);
+    firebaseCredential = CredentialFactory.FromJson<ServiceAccountCredential>(firebaseJson).ToGoogleCredential();
 }
 else if (!string.IsNullOrWhiteSpace(firebasePath) && File.Exists(firebasePath))
 {
-    firebaseCredential = GoogleCredential.FromFile(firebasePath);
+    firebaseCredential = CredentialFactory.FromFile<ServiceAccountCredential>(firebasePath).ToGoogleCredential();
 }
 
 if (firebaseCredential != null && FirebaseApp.DefaultInstance == null)
@@ -56,9 +56,8 @@ if (firebaseCredential != null && FirebaseApp.DefaultInstance == null)
     });
 }
 
-// Add interface to use (có interface nào thì thêm đó)
+// Register each interface with its implementation
 
-//REpositories
 builder.Services.AddScoped<IBookingRecoveryRepository, BookingRecoveryRepository>();
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IBookingServiceRepository, BookingServiceRepository>();
@@ -77,7 +76,6 @@ builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
 builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
-//Services
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IFavoriteService, FavoriteService>();
 builder.Services.AddScoped<IBookingSlotService, BookingSlotService>();
@@ -127,12 +125,10 @@ builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
 // Email configuration
 builder.Services.Configure<EmailOptions>(
     builder.Configuration.GetSection("Email"));
-// ADDED: Binds the configured slot-hold duration.
 builder.Services.Configure<HoldSlotOptions>(
     builder.Configuration.GetSection("HoldSlot"));
 builder.Services.Configure<RecoverySettings>(
     builder.Configuration.GetSection(RecoverySettings.SectionName));
-// ADDED: Binds the VNPay-shaped mock and future sandbox settings from PaymentGateway.
 builder.Services.Configure<VnPayOptions>(
     builder.Configuration.GetSection("PaymentGateway"));
 builder.Services.Configure<SportManagement.Services.BackgroundJobs.BackgroundJobsOptions>(
@@ -154,14 +150,18 @@ else
 
 // SignalR
 builder.Services.AddSignalR();
-// Add services to the container.
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() is { Length: > 0 } configuredOrigins
+    ? configuredOrigins
+    : new[] { "http://localhost:5173" };
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
+    .WithOrigins(corsOrigins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials()));
 builder.Services.AddControllers();
-// ADDED: Turns service exceptions into ProblemDetails responses with the right status code (404, 400, 403, 409...).
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
 builder.Services.AddEndpointsApiExplorer();
-//builder.Services.AddSwaggerGen();
 builder.Services.AddSwaggerGen(c =>
 {
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
@@ -188,7 +188,7 @@ builder.Services.AddSwaggerGen(c =>
         }
     });
 });
-// Thêm Authentication & JWT
+// Authentication and JWT
 var key = builder.Configuration["Jwt:Key"]
     ?? throw new InvalidOperationException("Jwt:Key is not configured.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
@@ -198,7 +198,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     {
         ValidateIssuer = true,
         ValidateAudience = true,
-        //Nếu hay bị lỗi 401 thì có thể chuyển ValidateIssuer và ValidateAudience thành false
+        // If 401 errors keep happening, ValidateIssuer and ValidateAudience can be set to false
         ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
@@ -246,7 +246,7 @@ builder.Services.AddAuthorization();
 var app = builder.Build();
 if (!useMockPaymentGateway)
     app.Logger.LogWarning("No production payment gateway is configured; payments are unavailable in this environment.");
-// Test Connecton
+// Check the database connection, then seed data
 using (var scope = app.Services.CreateScope())
 {
     var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -257,7 +257,6 @@ using (var scope = app.Services.CreateScope())
         ? "DATABASE CONNECTED SUCCESSFULLY!"
         : "DATABASE CONNECTION FAILED!");
 
-    // ADDED (C1): Required data (roles, time slots, provinces/wards, admin) and, in Development, sample data.
     if (connected)
     {
         try
@@ -290,6 +289,7 @@ app.UseStaticFiles(new StaticFileOptions
     OnPrepareResponse = ctx => ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff"
 });
 
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

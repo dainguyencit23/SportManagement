@@ -1,4 +1,4 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SportManagement.Data;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
@@ -32,12 +32,32 @@ namespace SportManagement.Repositories.Implements
                 .Include(r => r.SportCenter)
                 .FirstOrDefaultAsync(r =>
                     r.Id == reviewId &&
-                    r.SportCenter.OwnerId == ownerId);
+                    r.SportCenter!.OwnerId == ownerId);
         }
 
         public async Task<bool> ExistsForBookingAsync(Guid bookingId)
         {
             return await _context.Reviews.AnyAsync(r => r.BookingId == bookingId);
+        }
+
+        public async Task<(IEnumerable<Reviews> Items, int TotalCount)> GetByUserAsync(Guid userId, int pageNumber, int pageSize)
+        {
+            ValidatePagination(ref pageNumber, ref pageSize);
+
+            var query = _context.Reviews
+                .Include(r => r.User)
+                .AsNoTracking()
+                .Where(r => r.UserId == userId);
+
+            var totalCount = await query.CountAsync();
+            var items = await query
+                .OrderByDescending(r => r.CreatedAt)
+                .ThenBy(r => r.Id)
+                .Skip((pageNumber - 1) * pageSize)
+                .Take(pageSize)
+                .ToListAsync();
+
+            return (items, totalCount);
         }
 
         public async Task<(IEnumerable<Reviews> Items, int TotalCount)> SearchAsync(
@@ -103,7 +123,7 @@ namespace SportManagement.Repositories.Implements
                 .Include(r => r.User)
                 .Include(r => r.SportCenter)
                 .AsNoTracking()
-                .Where(r => r.SportCenter.OwnerId == ownerId);
+                .Where(r => r.SportCenter!.OwnerId == ownerId);
 
             var totalCount = await query.CountAsync();
 

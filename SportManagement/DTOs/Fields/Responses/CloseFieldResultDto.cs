@@ -6,11 +6,11 @@ namespace SportManagement.DTOs.Fields.Responses
     {
         public Guid FieldId { get; set; }
         public FieldStatus FieldStatus { get; set; }
-        // Số booking Confirmed sắp tới bị ảnh hưởng bởi việc đóng sân
+        // Number of upcoming Confirmed bookings affected by closing the field
         public int AffectedBookings { get; set; }
-        // Booking đã có phương án thay thế gửi cho Player
+        // Bookings for which replacement options were sent to the player
         public int RecoveriesCreated { get; set; }
-        // Booking không có sân thay thế nên bị hủy.
+        // Bookings with no replacement field, so they were cancelled.
         public int BookingsCancelled { get; set; }
         public int RefundsCompleted { get; set; }
         public int RefundsNotCompleted { get; set; }

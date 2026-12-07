@@ -5,7 +5,6 @@ namespace SportManagement.Repositories.Interfaces
     public interface IHoldSlotRepository
     {
         Task<HoldSlot?> GetByIdAsync(Guid id);
-        // ADDED: Provides a no-tracking hold lookup for read-only service operations.
         /// <summary>Gets a hold and its slot details without tracking.</summary>
         Task<HoldSlot?> GetByIdNoTrackingAsync(Guid id);
         Task<IEnumerable<HoldSlot>> GetActiveByUserIdAsync(Guid userId, DateTime currentTime);

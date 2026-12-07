@@ -1,8 +1,8 @@
 using System.Net;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using SportManagement.Services.Implements;
 using SportManagement.DTOs.Payments.Gateway;
 using SportManagement.DTOs.Payments.Responses;
 using SportManagement.Services.Exceptions;
@@ -20,13 +20,16 @@ public sealed class VnPayCallbackController : ControllerBase
     private readonly IPaymentGateway _paymentGateway;
     private readonly IWebHostEnvironment _environment;
     private readonly ILogger<VnPayCallbackController> _logger;
+    private readonly VnPayOptions _options;
 
     public VnPayCallbackController(
         IPaymentService paymentService,
         IPaymentGateway paymentGateway,
         IWebHostEnvironment environment,
-        ILogger<VnPayCallbackController> logger)
+        ILogger<VnPayCallbackController> logger,
+        IOptions<VnPayOptions> options)
     {
+        _options = options.Value;
         _paymentService = paymentService;
         _paymentGateway = paymentGateway;
         _environment = environment;
@@ -77,6 +80,21 @@ public sealed class VnPayCallbackController : ControllerBase
     public async Task<IActionResult> Return()
     {
         Response.Headers["Cache-Control"] = "no-store";
+        var result = await BuildReturnResponseAsync();
+        if (string.IsNullOrWhiteSpace(_options.FrontendReturnUrl))
+            return Ok(result);
+
+        var query = new Dictionary<string, string?>
+        {
+            ["success"] = result.Success ? "true" : "false",
+            ["paymentId"] = result.PaymentId?.ToString(),
+            ["code"] = result.ResponseCode
+        };
+        return Redirect(Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(_options.FrontendReturnUrl, query));
+    }
+
+    private async Task<VnPayReturnResponseDto> BuildReturnResponseAsync()
+    {
         string? merchantReference = null;
 
         try
@@ -84,7 +102,7 @@ public sealed class VnPayCallbackController : ControllerBase
             var hasUniqueParameters = TryReadQueryParameters(out var parameters);
             parameters.TryGetValue("vnp_TxnRef", out merchantReference);
             if (!hasUniqueParameters)
-                return Ok(CreateUnverifiedReturnResponse("Payment result could not be verified."));
+                return CreateUnverifiedReturnResponse("Payment result could not be verified.");
 
             GatewayCallbackResult callback;
             try
@@ -97,7 +115,7 @@ public sealed class VnPayCallbackController : ControllerBase
                     "VNPay return verification for merchant reference {MerchantReference} ended with outcome {Outcome}.",
                     merchantReference,
                     "Unavailable");
-                return Ok(CreateUnverifiedReturnResponse("Payment result is unavailable"));
+                return CreateUnverifiedReturnResponse("Payment result is unavailable");
             }
             catch (Exception)
             {
@@ -105,11 +123,11 @@ public sealed class VnPayCallbackController : ControllerBase
                     "VNPay return verification for merchant reference {MerchantReference} ended with outcome {Outcome}.",
                     merchantReference,
                     "Error");
-                return Ok(CreateUnverifiedReturnResponse("Payment result could not be verified."));
+                return CreateUnverifiedReturnResponse("Payment result could not be verified.");
             }
 
             if (!callback.IsSignatureValid)
-                return Ok(CreateUnverifiedReturnResponse("Payment result could not be verified."));
+                return CreateUnverifiedReturnResponse("Payment result could not be verified.");
 
             Guid? paymentId = Guid.TryParseExact(callback.MerchantReference, "N", out var parsedPaymentId)
                 ? parsedPaymentId
@@ -117,13 +135,13 @@ public sealed class VnPayCallbackController : ControllerBase
             var transactionSucceeded = !parameters.TryGetValue("vnp_TransactionStatus", out var transactionStatus)
                 || transactionStatus == "00";
 
-            return Ok(new VnPayReturnResponseDto
+            return new VnPayReturnResponseDto
             {
                 Success = callback.ResponseCode == "00" && transactionSucceeded,
                 PaymentId = paymentId,
                 ResponseCode = callback.ResponseCode,
                 Message = ReturnStatusMessage
-            });
+            };
         }
         catch (Exception)
         {
@@ -131,7 +149,7 @@ public sealed class VnPayCallbackController : ControllerBase
                 "VNPay return processing for merchant reference {MerchantReference} ended with outcome {Outcome}.",
                 merchantReference,
                 "Error");
-            return Ok(CreateUnverifiedReturnResponse("Payment result could not be verified."));
+            return CreateUnverifiedReturnResponse("Payment result could not be verified.");
         }
     }
 

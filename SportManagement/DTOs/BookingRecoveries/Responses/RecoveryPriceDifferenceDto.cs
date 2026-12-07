@@ -2,7 +2,6 @@
 {
     public class RecoveryPriceDifferenceDto
     {
-        // ADDED: Document recovery price difference values and their signed adjustment convention.
         /// <summary>The rounded price of the original field for the booking's slots.</summary>
         public decimal OriginalPrice { get; set; }
         /// <summary>The rounded price of the replacement field for the same slots.</summary>

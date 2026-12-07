@@ -3,7 +3,7 @@
 namespace SportManagement.Services.Implements
 {
     /// <summary>
-    /// Quy tắc và hàm thuần dùng chung cho các service recovery (không có trạng thái, không phụ thuộc DI).
+    /// Rules and pure functions shared by the recovery services (stateless, no DI dependencies).
     /// </summary>
     internal static class RecoveryRules
     {
@@ -13,12 +13,12 @@ namespace SportManagement.Services.Implements
         public const string RecoveryRejectedCancellationPrefix =
             RecoveryCancellationPrefix + "Recovery rejected by player";
 
-        // Trạng thái booking đang chiếm slot. RecoveryRequired vẫn giữ slot cho tới khi được phục hồi hoặc hủy.
-        // Nếu quy tắc nghiệp vụ nói RecoveryRequired đã nhả slot thì bỏ nó khỏi danh sách này.
+        // Booking statuses that occupy a slot. RecoveryRequired keeps the slot until it is recovered or cancelled.
+        // If the business rules say RecoveryRequired releases the slot, remove it from this list.
         public static readonly BookingStatus[] BlockingStatuses =
             { BookingStatus.Pending, BookingStatus.Confirmed, BookingStatus.RecoveryRequired };
 
-        // Booking còn hiệu lực và có thể được phục hồi / hủy bởi luồng recovery
+        // Bookings still active that the recovery flow may recover / cancel
         public static readonly BookingStatus[] RecoverableStatuses =
             { BookingStatus.Confirmed, BookingStatus.RecoveryRequired };
 
@@ -32,11 +32,11 @@ namespace SportManagement.Services.Implements
         public static bool IsOpen(BookingRecoveries recovery) =>
             OpenStatuses.Contains(recovery.Status);
 
-        // Bookings.BookingDate hiện là DateOnly?. Nếu nhóm đổi kiểu thì chỉ cần sửa hàm này.
+        // Bookings.BookingDate is currently DateOnly?. If the team changes the type, only this function needs updating.
         public static DateOnly GetBookingDate(Bookings booking) =>
             booking.BookingDate ?? throw new InvalidOperationException("The booking has no booking date.");
 
-        // Giờ bắt đầu (giờ địa phương) = ngày đặt + giờ bắt đầu của slot sớm nhất (cần BookingSlots đã Include Slot)
+        // Start time (local) = booking date + start time of the earliest slot (needs BookingSlots with Slot included)
         public static DateTime GetBookingStart(Bookings booking)
         {
             var starts = booking.BookingSlots

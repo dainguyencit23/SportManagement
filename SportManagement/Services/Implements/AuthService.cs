@@ -225,14 +225,14 @@ namespace SportManagement.Services.Implements
             var now = DateTime.UtcNow;
             var expiresAt = now.AddMinutes(ResetCodeMinutes);
 
-            // Mã cũ được phép thay khi nó đã gửi hơn ResetCodeCooldownSeconds giây.
-            // sentAt = expiresAt - ResetCodeMinutes  =>  cho phép khi expiresAt <= now + ResetCodeMinutes - cooldown
+            // The old code may be replaced once it was sent more than ResetCodeCooldownSeconds ago.
+            // sentAt = expiresAt - ResetCodeMinutes  =>  allowed when expiresAt <= now + ResetCodeMinutes - cooldown
             var cooldownThreshold = expiresAt.AddSeconds(-ResetCodeCooldownSeconds);
 
             var code = RandomNumberGenerator.GetInt32(0, 1_000_000).ToString("D6");
 
             if (!await _userRepo.TrySetResetCodeAsync(user.Id, HashPasscode(user.Id, code), expiresAt, cooldownThreshold))
-                return; // đang trong cooldown, request khác đã gửi mã
+                return; // still in cooldown, another request already sent a code
 
             try
             {
@@ -268,7 +268,7 @@ namespace SportManagement.Services.Implements
                 throw new ArgumentException(InvalidPasscodeMessage);
             }
 
-            // Tính lượt thử trước khi so mã (atomic) để request song song không vượt giới hạn.
+            // Count the attempt before comparing the code (atomic) so parallel requests cannot exceed the limit.
             if (!await _userRepo.TryReserveResetAttemptAsync(user.Id, ResetCodeMaxAttempts))
                 throw new ArgumentException(InvalidPasscodeMessage);
 

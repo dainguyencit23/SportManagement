@@ -110,7 +110,7 @@ namespace SportManagement.Repositories.Implements
                 b.Status == BookingStatus.Confirmed &&
                 (b.BookingDate > today ||
                  (b.BookingDate == today &&
-                  b.BookingSlots.Any(bs => bs.Slot.EndTime > time))));
+                  b.BookingSlots.Any(bs => bs.Slot!.EndTime > time))));
         }
 
         public async Task AddAsync(Fields field)

@@ -8,27 +8,27 @@ namespace SportManagement.Repositories.Interfaces
         Task<BookingRecoveries?> GetByBookingIdAsync(Guid bookingId);
         Task<RecoveryOptions?> GetOptionByIdNoTrackingAsync(Guid optionId);
         Task<bool> HasActiveRecoveryAsync(Guid bookingId);
-        // Recovery đang ở một trạng thái (cũ nhất trước), dùng cho job đối soát recovery Failed
+        // Recoveries in one status (oldest first), used by the job that reconciles Failed recoveries
         Task<IReadOnlyList<BookingRecoveries>> GetByStatusAsync(BookingRecoveryStatus status, int take);
         Task<IEnumerable<BookingRecoveries>> GetExpiredAsync(DateTime currentTime);
         Task AddAsync(BookingRecoveries recovery);
         Task UpdateAsync(BookingRecoveries recovery);
 
-        // Chuyển trạng thái có điều kiện bằng một câu UPDATE: chỉ một request thắng khi nhiều request cùng lúc.
-        //  from: các trạng thái hiện tại được phép
-        //  expiresAtOnOrBefore: chỉ chuyển khi ExpiresAt <= mốc này (dùng khi hết hạn)
-        //  notExpiredAt: chỉ chuyển khi ExpiresAt null hoặc ExpiresAt > mốc này (dùng khi Player chấp nhận)
+        // Conditional status change in a single UPDATE: only one of several concurrent requests wins.
+        //  from: the current statuses allowed
+        //  expiresAtOnOrBefore: change only when ExpiresAt <= this point (used on expiry)
+        //  notExpiredAt: change only when ExpiresAt is null or ExpiresAt > this point (used when the player accepts)
         Task<bool> TryTransitionAsync(Guid recoveryId, IReadOnlyCollection<BookingRecoveryStatus> from,
             BookingRecoveryStatus to, DateTime? resolvedAt,
             DateTime? expiresAtOnOrBefore = null, DateTime? notExpiredAt = null);
 
-        // Đổi trạng thái hàng loạt các option của một recovery
+        // Bulk-change the status of a recovery's options
         Task<int> SetOptionsStatusAsync(Guid recoveryId, RecoveryOptionStatus from, RecoveryOptionStatus to);
-        // Claim option bằng UPDATE có điều kiện: chỉ thành công khi option thuộc đúng recovery và còn Available
+        // Claim an option with a conditional UPDATE: succeeds only if the option belongs to this recovery and is still Available
         Task<bool> TrySelectOptionAsync(Guid recoveryId, Guid optionId);
-        // Các option còn Available khác của recovery -> Rejected
+        // The recovery's other Available options -> Rejected
         Task RejectOtherOptionsAsync(Guid recoveryId, Guid selectedOptionId);
-        // Recovery đã đóng (theo trạng thái) có ResolvedAt từ mốc này trở đi, kèm Booking; dùng cho việc thử lại hoàn tiền
+        // Recoveries closed (by status) with ResolvedAt on or after this point, with Booking; used to retry refunds
         Task<IReadOnlyList<BookingRecoveries>> GetResolvedSinceAsync(DateTime sinceUtc, IReadOnlyCollection<BookingRecoveryStatus> statuses);
         Task<bool> HasUnresolvedPaymentsAsync(Guid recoveryId);
         Task<bool> MarkOptionUnavailableAsync(Guid optionId);

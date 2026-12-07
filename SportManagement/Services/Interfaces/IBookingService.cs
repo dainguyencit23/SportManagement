@@ -98,7 +98,6 @@ namespace SportManagement.Services.Interfaces
         /// <returns>The cancelled booking details.</returns>
         Task<BookingDetailDto> CancelByOwnerAsync(Guid bookingId, Guid ownerId, string reason);
 
-        // ADDED: Exposes the owner/admin booking list and check-in code lookup already implemented in BookingService.
         /// <summary>Gets a filtered page of bookings of the owner's sport centers.</summary>
         /// <param name="ownerId">The sport-center owner's identifier.</param>
         /// <param name="query">The sport center, field, date, status filters and page.</param>

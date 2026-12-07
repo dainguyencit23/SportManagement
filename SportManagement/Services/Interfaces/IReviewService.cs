@@ -1,4 +1,4 @@
-﻿using SportManagement.DTOs.Page;
+using SportManagement.DTOs.Page;
 using SportManagement.DTOs.Reviews;
 using SportManagement.Repositories.Interfaces;
 
@@ -10,6 +10,7 @@ namespace SportManagement.Services.Interfaces
         Task<PagedResultDto<ReviewResponseDto>> SearchAsync(
             Guid? sportCenterId, int? rating, string? keyword, PaginationParams parameters);
         Task<RatingSummary> GetRatingSummaryAsync(Guid sportCenterId);
+        Task<PagedResultDto<ReviewResponseDto>> GetMineAsync(Guid userId, PaginationParams parameters);
 
         Task<ReviewResponseDto> CreateAsync(Guid userId, CreateReviewDto request);
         Task<ReviewResponseDto> UpdateAsync(Guid reviewId, Guid userId, UpdateReviewDto request);

@@ -32,7 +32,7 @@ namespace SportManagement.Repositories.Implements
         {
             ArgumentNullException.ThrowIfNull(action);
 
-            // Đã nằm trong một transaction ở ngoài thì dùng chung transaction đó
+            // Already inside an outer transaction: reuse it
             if (_context.Database.CurrentTransaction != null)
                 return await action();
 
@@ -61,8 +61,8 @@ namespace SportManagement.Repositories.Implements
                         _logger.LogError(rollbackException, "Database transaction rollback failed.");
                     }
 
-                    // Bỏ các entity đang bị sửa dở trong bộ nhớ, tránh lần SaveChanges sau
-                    // (ví dụ ghi bản hoàn tiền) vô tình ghi các thay đổi đã bị rollback.
+                    // Detach entities left half-modified in memory so a later SaveChanges
+                    // (for example writing a refund record) does not accidentally persist rolled-back changes.
                     _context.ChangeTracker.Clear();
                     throw;
                 }

@@ -9,7 +9,7 @@ namespace SportManagement.Controllers
     {
         private readonly AppDbContext _context;
 
-        // Tiêm AppDbContext vào Controller thông qua Dependency Injection
+        // Inject AppDbContext into the controller through dependency injection
         public WeatherForecastController(AppDbContext context)
         {
             _context = context;
@@ -20,7 +20,7 @@ namespace SportManagement.Controllers
         {
             try
             {
-                // Thử kiểm tra xem có kết nối và kết nối được tới database hay không
+                // Check whether the database is reachable
                 var canConnect = _context.Database.CanConnect();
 
                 if (canConnect)

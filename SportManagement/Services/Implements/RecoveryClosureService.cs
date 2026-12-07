@@ -1,10 +1,5 @@
-﻿using System.Data;
-using Microsoft.EntityFrameworkCore;
+﻿using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
-using SportManagement.DTOs.BookingRecoveries.Requests;
-using SportManagement.DTOs.BookingRecoveries.Responses;
-using SportManagement.DTOs.Fields.Requests;
-using SportManagement.DTOs.Fields.Responses;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Interfaces;
@@ -12,10 +7,10 @@ using static SportManagement.Services.Implements.RecoveryRules;
 
 namespace SportManagement.Services.Implements
 {
-    /// Phần dùng chung của hai service recovery: đóng recovery quá hạn, nhả claim, hoàn tiền, gửi thông báo an toàn.
-    /// Tách riêng vì cả BookingRecoveryService (job hết hạn, hủy khi không có sân thay thế) và
-    /// RecoveryOptionService (Accept gặp offer hết hạn, hoàn tiền bù khi đổi sân thất bại) cần các thao tác này,
-    /// mà hai service đó không được phụ thuộc vòng vào nhau.
+    /// Shared part of the two recovery services: closes expired recoveries, releases claims, refunds and sends notifications safely.
+    /// It is separate because both BookingRecoveryService (expiry job, cancelling when there is no replacement field) and
+    /// RecoveryOptionService (Accept on an expired offer, compensating refund when a field swap fails) need these operations,
+    /// and those two services must not depend on each other.
     public class RecoveryClosureService : IRecoveryClosureService
     {
         private readonly IBookingRecoveryRepository _recoveryRepository;
@@ -71,8 +66,8 @@ namespace SportManagement.Services.Implements
                 if (!released)
                     return;
 
-                // Trong lúc xử lý, offer có thể đã quá hạn: không để nó nằm ở OptionsAvailable chờ job,
-                // đóng ngay bằng đúng logic hết hạn (idempotent, cạnh tranh an toàn với job).
+                // The offer may have expired during processing: do not leave it in OptionsAvailable waiting for the job,
+                // close it right away with the same expiry logic (idempotent, safe to race with the job).
                 var recovery = await _recoveryRepository.GetByIdAsync(recoveryId);
 
                 if (recovery?.ExpiresAt != null && recovery.ExpiresAt.Value <= DateTime.UtcNow)
@@ -80,7 +75,7 @@ namespace SportManagement.Services.Implements
             }
             catch (Exception ex)
             {
-                // Nếu nhả claim lỗi, job hết hạn sẽ xử lý recovery treo sau StaleClaimMinutes
+                // If releasing the claim fails, the expiry job handles the stuck recovery after StaleClaimMinutes
                 _logger.LogError(ex, "Failed to release the claim of recovery {RecoveryId}", recoveryId);
             }
         }
@@ -119,8 +114,8 @@ namespace SportManagement.Services.Implements
             });
         }
 
-        // Logic hết hạn dùng chung cho job và Accept. Idempotent: chuyển trạng thái bằng UPDATE có điều kiện,
-        // nên hai worker cùng chạy chỉ một bên thắng và chỉ bên đó hủy booking / hoàn tiền.
+        // Expiry logic shared by the job and Accept. Idempotent: the status change is a conditional UPDATE,
+        // so when two workers run, only one wins and only that one cancels the booking / refunds.
         public async Task<bool> ExpireRecoveryAsync(Guid recoveryId)
         {
             var nowUtc = DateTime.UtcNow;
@@ -141,8 +136,8 @@ namespace SportManagement.Services.Implements
             }
             else if (IsOpen(recovery) && recovery.ExpiresAt.HasValue)
             {
-                // Recovery đang AwaitingUserConfirmation là Player đang thanh toán / đổi sân: chỉ động vào
-                // khi nó đã treo quá StaleClaimMinutes sau hạn.
+                // A recovery in AwaitingUserConfirmation means the player is paying / swapping: touch it only
+                // once it has been stuck for more than StaleClaimMinutes past its expiry.
                 var staleClaim = recovery.Status == BookingRecoveryStatus.AwaitingUserConfirmation;
                 limit = staleClaim ? nowUtc.AddMinutes(-Math.Max(1, _settings.StaleClaimMinutes)) : nowUtc;
 
@@ -151,8 +146,8 @@ namespace SportManagement.Services.Implements
 
                 if (staleClaim)
                 {
-                    // Đóng băng bằng trạng thái Failed (= cần đối soát): từ đây Accept đang treo không thể hoàn tất
-                    // swap (swap cần Awaiting), và recovery KHÔNG biến mất khỏi job cho tới khi khoản thu được xử lý.
+                    // Freeze it as Failed (= needs reconciliation): from here a stuck Accept cannot complete the
+                    // swap (swap needs Awaiting), and the recovery does NOT leave the job until the collected payment is handled.
                     if (!await _recoveryRepository.TryTransitionAsync(
                             recoveryId,
                             new[] { BookingRecoveryStatus.AwaitingUserConfirmation },
@@ -182,7 +177,7 @@ namespace SportManagement.Services.Implements
             var bookingId = recovery.BookingId;
             var booking = await _bookingRepository.GetByIdAsync(bookingId);
 
-            // Chỉ hủy booking còn đang hiệu lực. Booking đã hủy / hoàn thành ở nơi khác thì chỉ đóng recovery
+            // Cancel only bookings that are still active. If the booking was cancelled / completed elsewhere, only close the recovery
             var cancelBooking = booking != null && RecoverableStatuses.Contains(booking.Status);
             var cancelled = false;
 
@@ -193,7 +188,7 @@ namespace SportManagement.Services.Implements
                 if (!await _recoveryRepository.TryTransitionAsync(
                         recoveryId, from, BookingRecoveryStatus.Expired, nowUtc, expiresAtOnOrBefore: limit))
                 {
-                    return false; // luồng khác (Accept / worker khác) đã xử lý
+                    return false; // another flow (Accept / another worker) already handled it
                 }
 
                 await ExpireOptionsAsync(recoveryId);
@@ -209,7 +204,7 @@ namespace SportManagement.Services.Implements
 
             if (cancelled)
             {
-                // Hoàn tiền không phụ thuộc việc gửi thông báo thành công
+                // The refund does not depend on the notification being sent
                 await TrySendNotificationAsync(
                     () => _notificationService.NotifyRecoveryExpiredAsync(recoveryId),
                     "recovery expired", recoveryId);
@@ -218,7 +213,7 @@ namespace SportManagement.Services.Implements
             }
             else if (booking != null)
             {
-                // Booking đã bị hủy ở luồng khác. Không tự hoàn tiền vì chính sách hoàn của luồng đó
+                // The booking was cancelled by another flow. Do not refund here, because that flow's refund policy
                 await WarnIfNotRefundedAsync(bookingId, booking.Status);
             }
 
@@ -269,7 +264,7 @@ namespace SportManagement.Services.Implements
             }
         }
 
-        // RefundService giữ trạng thái và idempotency của từng refund; lỗi hoàn tiền không làm hỏng nghiệp vụ.
+        // RefundService keeps each refund's status and idempotency; a refund failure does not break the business operation.
         public Task<bool> RefundAsync(Guid bookingId, decimal amount, string reason, string idempotencyKey) =>
             TryRefundSafelyAsync(
                 () => _refundService.CreateRecoveryRefundAsync(bookingId, amount, reason, idempotencyKey),
@@ -281,7 +276,7 @@ namespace SportManagement.Services.Implements
                     paymentId, amount, reason, idempotencyKey),
                 amount, "recovery payment", paymentId);
 
-        // Thông báo là việc phụ: không được làm hỏng hay chặn nghiệp vụ đã hoàn tất
+        // Notifications are secondary: they must not break or block a business operation that has completed
         public Task<bool> TrySendNotificationAsync(Func<Task> send, string what, Guid id) =>
             ServiceExecutionHelpers.TrySendNotificationAsync(
                 _logger, send, what, "recovery", id, LogLevel.Warning);

@@ -29,7 +29,6 @@ namespace SportManagement.Services.Implements
             _logger = logger;
         }
 
-        // player
         public async Task<FieldResponseDto?> GetActiveByIdAsync(Guid fieldId)
         {
             var field = await _fieldRepository.GetByIdAsync(fieldId);

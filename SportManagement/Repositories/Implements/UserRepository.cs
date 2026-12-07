@@ -59,7 +59,7 @@ namespace SportManagement.Repositories.Implements
             }
             catch (DbUpdateException)
             {
-                // Bỏ các entity Added bị lỗi để lần SaveChanges sau không insert lại.
+                // Detach failed Added entities so a later SaveChanges does not insert them again.
                 foreach (var entry in _context.ChangeTracker.Entries()
                              .Where(e => e.State == EntityState.Added)
                              .ToList())
@@ -103,7 +103,7 @@ namespace SportManagement.Repositories.Implements
                 query = query.Where(u => u.UserRoles.Any(ur => ur.Role != null && ur.Role.RoleName == roleName));
             }
 
-            // dùng để in list
+            // Used for listing
             var totalCount = await query.CountAsync();
             var items = await query
                 .OrderByDescending(u => u.CreatedAt)
@@ -129,9 +129,9 @@ namespace SportManagement.Repositories.Implements
                 (excludeUserId == null || u.Id != excludeUserId));
         }
 
-        // tìm user theo token mới và cũ => phát hiện token đã bị thay.
-        // Không lọc theo Status: AuthService kiểm tra Suspended/Rejected sau bước reuse và hết hạn
-        // (đúng thứ tự trong tài liệu);
+        // Find the user by the new or the old token => detects a replaced token.
+        // No Status filter: AuthService checks Suspended/Rejected after the reuse and expiry checks
+        // (the order given in the spec);
         public async Task<Users?> GetByRefreshTokenHashAsync(string hash)
         {
             return await _context.Users
@@ -143,8 +143,8 @@ namespace SportManagement.Repositories.Implements
                     && u.Status != UserStatus.Deleted);
         }
 
-        // trả true nếu xoay token thành công.
-        // đảm bảo chỉ 1 trong 2 request
+        // Returns true if the token was rotated.
+        // Guarantees only one of two concurrent requests succeeds
         public async Task<bool> TryRotateRefreshTokenAsync(Guid userId, string oldHash, string newHash, DateTime expiresAt)
         {
             var affected = await _context.Users
@@ -160,7 +160,7 @@ namespace SportManagement.Repositories.Implements
             return affected == 1;
         }
 
-        // Xóa refresh token (reuse bị phát hiện, đổi/reset mật khẩu...)
+        // Clear the refresh token (reuse detected, password changed/reset...)
         public async Task RevokeRefreshTokensAsync(Guid userId)
         {
             await _context.Users
@@ -171,7 +171,7 @@ namespace SportManagement.Repositories.Implements
                     .SetProperty(u => u.RefreshTokenExpiresAt, (DateTime?)null));
         }
 
-        // logout (không tìm thấy cũng không lỗi)
+        // Logout (not found is not an error)
         public async Task RevokeByTokenHashAsync(string hash)
         {
             await _context.Users
@@ -185,8 +185,8 @@ namespace SportManagement.Repositories.Implements
         // forgot password
 
 
-        // Đặt trước một lượt nhập mã (atomic). Trả true nếu còn lượt và đã tính lượt này.
-        // Gọi TRƯỚC khi so mã để request song song không vượt quá maxAttempts.
+        // Reserve one code attempt (atomic). Returns true if an attempt was left and it has been counted.
+        // Call BEFORE comparing the code so parallel requests cannot exceed maxAttempts.
         public async Task<bool> TryReserveResetAttemptAsync(Guid userId, int maxAttempts)
         {
             var affected = await _context.Users
@@ -200,7 +200,7 @@ namespace SportManagement.Repositories.Implements
             return affected == 1;
         }
 
-        // Lượt hiện tại đã được tính ở TryReserveResetAttemptAsync nên dùng <= maxAttempts.
+        // The current attempt was already counted in TryReserveResetAttemptAsync, so use <= maxAttempts.
         public async Task<bool> TryConsumeResetCodeAsync(Guid userId, string codeHash, DateTime nowUtc, int maxAttempts)
         {
             var affected = await _context.Users
@@ -216,8 +216,8 @@ namespace SportManagement.Repositories.Implements
 
             return affected == 1;
         }
-        // Chỉ ghi mã mới nếu chưa có mã, hoặc mã cũ đã qua thời gian cooldown.
-        // Một câu UPDATE có điều kiện nên request song song chỉ có 1 request thắng.
+        // Write a new code only if there is none or the old one is past its cooldown.
+        // A single conditional UPDATE, so only one of several parallel requests wins.
         public async Task<bool> TrySetResetCodeAsync(Guid userId, string codeHash, DateTime expiresAt, DateTime cooldownThreshold)
         {
             var affected = await _context.Users

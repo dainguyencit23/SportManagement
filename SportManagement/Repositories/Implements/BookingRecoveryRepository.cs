@@ -107,7 +107,7 @@ namespace SportManagement.Repositories.Implements
 
             if (rows > 0)
             {
-                // ExecuteUpdate bỏ qua change tracker: nạp lại bản đang track để không đọc phải trạng thái cũ
+                // ExecuteUpdate bypasses the change tracker: reload the tracked entity so stale state is not read
                 var entry = _context.ChangeTracker.Entries<BookingRecoveries>()
                     .FirstOrDefault(e => e.Entity.Id == recoveryId);
                 if (entry != null)
@@ -204,7 +204,7 @@ namespace SportManagement.Repositories.Implements
                 .Include(recovery => recovery.Booking)
                 .Include(recovery => recovery.RecoveryOptions)
                     .ThenInclude(option => option.Field)
-                        .ThenInclude(field => field.SportCenter)
+                        .ThenInclude(field => field!.SportCenter)
                 .Include(recovery => recovery.RecoveryOptions)
                     .ThenInclude(option => option.RecoveryOptionSlots)
                         .ThenInclude(optionSlot => optionSlot.Slot);

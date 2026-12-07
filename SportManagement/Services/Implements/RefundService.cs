@@ -689,18 +689,29 @@ public sealed class RefundService : IRefundService
         return new PagedResultDto<PendingRefundRequestDto>(items, totalCount, pagination.PageNumber, pagination.PageSize);
     }
 
-    // ADDED: Failed refunds of the owner's sport centers, the list the owner retries from (POST /api/refunds/{id}/retry).
     /// <inheritdoc />
-    public async Task<PagedResultDto<PendingRefundRequestDto>> GetFailedByOwnerAsync(
+    public Task<PagedResultDto<PendingRefundRequestDto>> GetFailedByOwnerAsync(
         Guid ownerId,
         PaginationParams pagination)
+        => GetOwnerRefundsByStatusAsync(ownerId, pagination, RefundStatus.Failed);
+
+    /// <inheritdoc />
+    public Task<PagedResultDto<PendingRefundRequestDto>> GetResolvedByOwnerAsync(
+        Guid ownerId,
+        PaginationParams pagination)
+        => GetOwnerRefundsByStatusAsync(ownerId, pagination, RefundStatus.Succeeded, RefundStatus.Rejected);
+
+    private async Task<PagedResultDto<PendingRefundRequestDto>> GetOwnerRefundsByStatusAsync(
+        Guid ownerId,
+        PaginationParams pagination,
+        params RefundStatus[] statuses)
     {
         ValidateId(ownerId, nameof(ownerId));
         ArgumentNullException.ThrowIfNull(pagination);
 
         var query = _context.Refunds
             .AsNoTracking()
-            .Where(item => item.Status == RefundStatus.Failed
+            .Where(item => statuses.Contains(item.Status)
                 && item.Payment != null
                 && item.Payment.Booking != null
                 && item.Payment.Booking.Field != null

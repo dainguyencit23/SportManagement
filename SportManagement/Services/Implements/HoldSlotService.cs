@@ -174,7 +174,6 @@ namespace SportManagement.Services.Implements
             if (hold.Status != HoldSlotStatus.Active)
                 throw new InvalidOperationException("The hold slot cannot be released in its current state.");
 
-            // ADDED: Atomically release only the hold that is still Active and owned by this user.
             var updatedRows = await _context.HoldSlots
                 .Where(currentHold => currentHold.Id == holdSlotId
                     && currentHold.UserId == userId
@@ -206,7 +205,6 @@ namespace SportManagement.Services.Implements
         public async Task ReleaseExpiredAsync(DateTime currentTime)
         {
             // RULE: Figure 28 — The scheduled job expires active holds whose UTC expiry time has passed.
-            // ADDED: Expire only rows that still match the active-and-overdue condition at update time.
             await _context.HoldSlots
                 .Where(hold => hold.Status == HoldSlotStatus.Active && hold.ExpiresAt <= currentTime)
                 .ExecuteUpdateAsync(setters => setters.SetProperty(
@@ -303,7 +301,6 @@ namespace SportManagement.Services.Implements
             return new HoldSlotResponseDto
             {
                 IsSuccess = true,
-                // ADDED: Return the hold identity and booking context for follow-up operations.
                 HoldSlotId = hold.Id,
                 FieldId = hold.FieldId,
                 BookingDate = hold.BookingDate,

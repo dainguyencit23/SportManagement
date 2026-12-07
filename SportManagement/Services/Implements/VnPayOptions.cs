@@ -23,6 +23,9 @@ public sealed class VnPayOptions
     /// <summary>Gets or sets the absolute application return endpoint URL used after a mock decision.</summary>
     public string ReturnUrl { get; set; } = string.Empty;
 
+    /// <summary>Gets or sets the optional absolute frontend URL the browser is redirected to after the return callback.</summary>
+    public string? FrontendReturnUrl { get; set; }
+
     /// <summary>Gets or sets the absolute application IPN endpoint URL used by the mock's signed HTTP GET.</summary>
     public string IpnUrl { get; set; } = string.Empty;
 
