@@ -1,24 +1,6 @@
-/*
- * Defines the adapter boundary called by PaymentService and RefundService for remote payment operations.
- * Its contracts are VNPay-shaped, while MockVnPayGateway simulates VNPay locally and no live account is used.
- * Replacing the mock with the sandbox requires a new adapter, not changes to business services or these contracts.
- */
 using SportManagement.DTOs.Payments.Gateway;
 using SportManagement.Services.Exceptions;
-
 namespace SportManagement.Services.Interfaces;
-
-/// <summary>Provides payment, callback-verification, transaction-query, and refund operations for service callers.</summary>
-/// <remarks>
-/// RULE: Interface amounts are decimal VND, never VNPay's x100 integer; an adapter performs that conversion in one place.
-/// RULE: Interface timestamps are UTC; an adapter performs the GMT+7 conversion in one place.
-/// RULE: Business failures are returned as results with response codes. Only infrastructure failures throw
-/// <see cref="PaymentGatewayUnavailableException"/>.
-/// RULE: Pending is not Failed. Verify a Pending refund with <see cref="QueryRefundAsync"/>; verify a Pending or unknown
-/// payment with <see cref="QueryAsync"/>. QueryAsync reports only the original payment, never a refund.
-/// RULE: PaymentId and RefundId are idempotency keys; repeating an identical key returns its earlier result.
-/// TEAM-DECISION: PaymentService must reject fractional VND before calling CreatePaymentAsync; this adapter also rejects it.
-/// </remarks>
 public interface IPaymentGateway
 {
     /// <summary>Creates or retrieves the idempotent payment instruction used by PaymentService.CreatePaymentAsync.</summary>

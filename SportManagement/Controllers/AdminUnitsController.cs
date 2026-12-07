@@ -13,10 +13,8 @@ public sealed class AdminUnitsController : ControllerBase
     public AdminUnitsController(IAdminUnitService adminUnitService) => _adminUnitService = adminUnitService;
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<ProvinceDto>>> GetProvinces()
-        => Ok(await _adminUnitService.GetProvincesAsync());
+    public async Task<ActionResult<IReadOnlyList<ProvinceDto>>> GetProvinces() => Ok(await _adminUnitService.GetProvincesAsync());
 
     [HttpGet("{code}/wards")]
-    public async Task<ActionResult<IReadOnlyList<WardDto>>> GetWards(string code)
-        => Ok(await _adminUnitService.GetWardsAsync(code));
+    public async Task<ActionResult<IReadOnlyList<WardDto>>> GetWards(string code) => Ok(await _adminUnitService.GetWardsAsync(code));
 }

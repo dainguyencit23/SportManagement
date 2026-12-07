@@ -16,8 +16,6 @@ using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Exceptions;
 using SportManagement.Services.Interfaces;
 using SportManagement.Extensions;
-
-
 namespace SportManagement.Services.Implements
 {
     public class BookingService : IBookingService
@@ -60,39 +58,39 @@ namespace SportManagement.Services.Implements
             ArgumentNullException.ThrowIfNull(request.TimeSlotIds);
             ArgumentNullException.ThrowIfNull(request.ServiceIds);
             if (!request.BookingDate.HasValue)
-                throw new ArgumentException("A booking date is required.", nameof(request));
+                throw new ArgumentException("Booking date is required", nameof(request));
             var slotIds = NormalizeSlotIds(request.TimeSlotIds);
             var serviceQuantities = NormalizeServiceQuantities(request.ServiceIds, request.Services);
             var bookingDate = request.BookingDate.Value;
             var bookingDateTime = bookingDate.ToDateTime(TimeOnly.MinValue);
             var bookingId = await ExecuteSerializableTransactionAsync(async () =>
-{
-    var matchingHolds = (await _holdSlotService.GetActiveByUserAsync(userId))
-        .Where(hold => hold.FieldId == request.FieldId
-            && hold.BookingDate == bookingDate
-            && hold.TimeSlotIds.Any(slotIds.Contains))
-        .ToList();
-    foreach (var hold in matchingHolds) await _holdSlotService.ValidateOwnershipAsync(hold.HoldSlotId, userId);
-    await _availabilityService.ValidateAvailabilityForBookingAsync(request.FieldId, bookingDateTime, slotIds, excludeHoldUserId: userId);
-    await _availabilityService.EnsureConsecutiveSlotsAsync(slotIds);
-    await _serviceCatalogService.EnsureOfferedOnFieldAsync(request.FieldId, serviceQuantities.Select(s => s.ServiceId));
-    var fieldPrice = await _pricingService.CalculateFieldPriceAsync(request.FieldId, slotIds);
-    var booking = new Bookings
-    {
-        UserId = userId,
-        FieldId = request.FieldId,
-        BookingDate = bookingDate,
-        Status = BookingStatus.Pending,
-        CheckInCode = GenerateCheckInCode()
-    };
-    await _bookingRepo.AddAsync(booking);
-    await _bookingSlotService.AddSlotsAsync(booking.Id, slotIds);
-    foreach (var service in serviceQuantities) await _bookingExtraService.AddServiceAsync(booking.Id, service.ServiceId, service.Quantity);
-    booking.TotalPrice = fieldPrice + await _bookingExtraService.CalculateTotalAsync(booking.Id);
-    await _bookingRepo.UpdateAsync(booking);
-    foreach (var hold in matchingHolds) await _holdSlotService.ReleaseAsync(hold.HoldSlotId, userId);
-    return booking.Id;
-});
+            {
+                var matchingHolds = (await _holdSlotService.GetActiveByUserAsync(userId))
+                    .Where(hold => hold.FieldId == request.FieldId
+                        && hold.BookingDate == bookingDate
+                        && hold.TimeSlotIds.Any(slotIds.Contains))
+                    .ToList();
+                foreach (var hold in matchingHolds) await _holdSlotService.ValidateOwnershipAsync(hold.HoldSlotId, userId);
+                await _availabilityService.ValidateAvailabilityForBookingAsync(request.FieldId, bookingDateTime, slotIds, excludeHoldUserId: userId);
+                await _availabilityService.EnsureConsecutiveSlotsAsync(slotIds);
+                await _serviceCatalogService.EnsureOfferedOnFieldAsync(request.FieldId, serviceQuantities.Select(s => s.ServiceId));
+                var fieldPrice = await _pricingService.CalculateFieldPriceAsync(request.FieldId, slotIds);
+                var booking = new Bookings
+                {
+                    UserId = userId,
+                    FieldId = request.FieldId,
+                    BookingDate = bookingDate,
+                    Status = BookingStatus.Pending,
+                    CheckInCode = GenerateCheckInCode()
+                };
+                await _bookingRepo.AddAsync(booking);
+                await _bookingSlotService.AddSlotsAsync(booking.Id, slotIds);
+                foreach (var service in serviceQuantities) await _bookingExtraService.AddServiceAsync(booking.Id, service.ServiceId, service.Quantity);
+                booking.TotalPrice = fieldPrice + await _bookingExtraService.CalculateTotalAsync(booking.Id);
+                await _bookingRepo.UpdateAsync(booking);
+                foreach (var hold in matchingHolds) await _holdSlotService.ReleaseAsync(hold.HoldSlotId, userId);
+                return booking.Id;
+            });
 
             await NotifySafelyAsync(() => _notificationService.NotifyBookingCreatedAsync(bookingId), "created", bookingId);
             return await GetBookingDetailAsync(bookingId, userId);
@@ -101,9 +99,9 @@ namespace SportManagement.Services.Implements
         {
             ValidateId(bookingId, nameof(bookingId));
             ValidateId(requesterId, nameof(requesterId));
-            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
             if (booking.UserId != requesterId && booking.Field?.SportCenter?.OwnerId != requesterId)
-                throw new InvalidOperationException("The requester is not allowed to view this booking.");
+                throw new InvalidOperationException("Requester is not allowed to view this booking");
             return HideCheckInCodeFromOthers(MapToDetailDto(booking), booking, requesterId);
         }
 
@@ -112,14 +110,12 @@ namespace SportManagement.Services.Implements
             ValidateId(userId, nameof(userId));
             ArgumentNullException.ThrowIfNull(pagination);
             var (items, totalCount) = await _bookingRepo.GetByUserIdAsync(userId, pagination.PageNumber, pagination.PageSize);
-
             return new PagedResultDto<BookingResponseDto>(items.Select(MapToResponseDto).ToList(), totalCount, pagination.PageNumber, pagination.PageSize);
         }
 
         public async Task<PagedResultDto<BookingResponseDto>> GetAllAsync(PaginationParams pagination)
         {
             ArgumentNullException.ThrowIfNull(pagination);
-
             var (items, totalCount) = await _bookingRepo.GetAllAsync(pagination.PageNumber, pagination.PageSize);
             return new PagedResultDto<BookingResponseDto>(items.Select(item => HideCheckInCodeFromOthers(MapToResponseDto(item), item, null)).ToList(), totalCount, pagination.PageNumber, pagination.PageSize);
         }
@@ -129,60 +125,56 @@ namespace SportManagement.Services.Implements
             ValidateId(userId, nameof(userId));
             ArgumentNullException.ThrowIfNull(request);
             await ExecuteSerializableTransactionAsync(async () =>
-    {
-        var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
-        EnsurePlayerOwnsBooking(booking, userId);
-        EnsurePending(booking);
-
-        var utcNow = DateTime.UtcNow;
-        var hasOpenPayment = await _context.Payments.AnyAsync(payment => payment.BookingId == booking.Id && (payment.Status == PaymentStatus.Succeeded || (payment.Status == PaymentStatus.Pending && (payment.ExpiresAt == null || payment.ExpiresAt > utcNow))));
-        if (hasOpenPayment)
-            throw new InvalidOperationException("The booking cannot be changed while a payment is in progress. Wait until the payment finishes or expires, then try again.");
-        var newFieldId = request.FieldId ?? booking.FieldId;
-        var newDate = request.BookingDate ?? booking.BookingDate
-            ?? throw new InvalidOperationException("The booking must have a date before it can be updated.");
-        var existingSlotIds = booking.BookingSlots.Select(slot => slot.SlotId).ToHashSet();
-        var newSlotIds = request.TimeSlotIds == null ? existingSlotIds.ToList() : NormalizeSlotIds(request.TimeSlotIds);
-        var newSlotSet = newSlotIds.ToHashSet();
-        var slotsToAdd = newSlotIds.Where(slotId => !existingSlotIds.Contains(slotId)).ToList();
-        var slotsToRemove = existingSlotIds.Where(slotId => !newSlotSet.Contains(slotId)).ToList();
-        var fieldOrDateChanged = newFieldId != booking.FieldId || newDate != booking.BookingDate;
-        var hasBookingChanges = fieldOrDateChanged || slotsToAdd.Count > 0 || slotsToRemove.Count > 0;
-        if (!hasBookingChanges) return;
-        await _availabilityService.EnsureConsecutiveSlotsAsync(newSlotIds);
-        var slotsToCheck = fieldOrDateChanged ? newSlotIds : slotsToAdd;
-        if (slotsToCheck.Count > 0)
-        {
-            await _availabilityService.ValidateAvailabilityForBookingAsync(newFieldId, newDate.ToDateTime(TimeOnly.MinValue), slotsToCheck, excludeHoldUserId: userId);
-        }
-
-        if (newFieldId != booking.FieldId) await _serviceCatalogService.EnsureOfferedOnFieldAsync(newFieldId, booking.BookingServices.Select(extra => extra.ServiceId));
-        booking.FieldId = newFieldId;
-        booking.BookingDate = newDate;
-        await _bookingRepo.UpdateAsync(booking);
-        foreach (var slotId in slotsToRemove)
-        {
-            await _bookingSlotService.RemoveSlotAsync(booking.Id, slotId);
-        }
-        if (slotsToAdd.Count > 0) await _bookingSlotService.AddSlotsAsync(booking.Id, slotsToAdd);
-        var fieldPrice = await _pricingService.CalculateFieldPriceAsync(newFieldId, newSlotIds);
-        booking.TotalPrice = fieldPrice + await _bookingExtraService.CalculateTotalAsync(booking.Id);
-        await _bookingRepo.UpdateAsync(booking);
-    });
+            {
+                var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
+                EnsurePlayerOwnsBooking(booking, userId);
+                EnsurePending(booking);
+                var utcNow = DateTime.UtcNow;
+                var hasOpenPayment = await _context.Payments.AnyAsync(payment => payment.BookingId == booking.Id && (payment.Status == PaymentStatus.Succeeded || (payment.Status == PaymentStatus.Pending && (payment.ExpiresAt == null || payment.ExpiresAt > utcNow))));
+                if (hasOpenPayment)
+                    throw new InvalidOperationException("Booking cannot be changed while a payment is in progress. Wait until the payment finishes or expires, then try again");
+                var newFieldId = request.FieldId ?? booking.FieldId;
+                var newDate = request.BookingDate ?? booking.BookingDate ?? throw new InvalidOperationException("Booking must have date before it can be updated");
+                var existingSlotIds = booking.BookingSlots.Select(slot => slot.SlotId).ToHashSet();
+                var newSlotIds = request.TimeSlotIds == null ? existingSlotIds.ToList() : NormalizeSlotIds(request.TimeSlotIds);
+                var newSlotSet = newSlotIds.ToHashSet();
+                var slotsToAdd = newSlotIds.Where(slotId => !existingSlotIds.Contains(slotId)).ToList();
+                var slotsToRemove = existingSlotIds.Where(slotId => !newSlotSet.Contains(slotId)).ToList();
+                var fieldOrDateChanged = newFieldId != booking.FieldId || newDate != booking.BookingDate;
+                var hasBookingChanges = fieldOrDateChanged || slotsToAdd.Count > 0 || slotsToRemove.Count > 0;
+                if (!hasBookingChanges) return;
+                await _availabilityService.EnsureConsecutiveSlotsAsync(newSlotIds);
+                var slotsToCheck = fieldOrDateChanged ? newSlotIds : slotsToAdd;
+                if (slotsToCheck.Count > 0)
+                {
+                    await _availabilityService.ValidateAvailabilityForBookingAsync(newFieldId, newDate.ToDateTime(TimeOnly.MinValue), slotsToCheck, excludeHoldUserId: userId);
+                }
+                if (newFieldId != booking.FieldId) await _serviceCatalogService.EnsureOfferedOnFieldAsync(newFieldId, booking.BookingServices.Select(extra => extra.ServiceId));
+                booking.FieldId = newFieldId;
+                booking.BookingDate = newDate;
+                await _bookingRepo.UpdateAsync(booking);
+                foreach (var slotId in slotsToRemove)
+                {
+                    await _bookingSlotService.RemoveSlotAsync(booking.Id, slotId);
+                }
+                if (slotsToAdd.Count > 0) await _bookingSlotService.AddSlotsAsync(booking.Id, slotsToAdd);
+                var fieldPrice = await _pricingService.CalculateFieldPriceAsync(newFieldId, newSlotIds);
+                booking.TotalPrice = fieldPrice + await _bookingExtraService.CalculateTotalAsync(booking.Id);
+                await _bookingRepo.UpdateAsync(booking);
+            });
             return await GetBookingDetailAsync(bookingId, userId);
         }
         public async Task<BookingDetailDto> ConfirmAsync(Guid bookingId, Guid ownerId)
         {
             ValidateId(bookingId, nameof(bookingId));
             await ExecuteSerializableTransactionAsync(async () =>
-{
-    var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
-    EnsureOwnerAuthorization(booking, ownerId);
-    if (booking.Status != BookingStatus.Pending) throw new InvalidOperationException("Only Pending bookings can be confirmed.");
-    booking.Status = BookingStatus.Confirmed;
-    await _bookingRepo.UpdateAsync(booking);
-});
-
+            {
+                var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
+                EnsureOwnerAuthorization(booking, ownerId);
+                if (booking.Status != BookingStatus.Pending) throw new InvalidOperationException("Only pending bookings can be confirmed");
+                booking.Status = BookingStatus.Confirmed;
+                await _bookingRepo.UpdateAsync(booking);
+            });
             await NotifySafelyAsync(() => _notificationService.NotifyBookingConfirmedAsync(bookingId), "confirmed", bookingId);
             return await GetBookingDetailAsync(bookingId, ownerId);
         }
@@ -191,37 +183,38 @@ namespace SportManagement.Services.Implements
         {
             ValidateId(bookingId, nameof(bookingId));
             var outcome = await ExecuteSerializableTransactionAsync(async () =>
-{
-    var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
-    if (booking.Status == BookingStatus.Confirmed) return PaymentConfirmationOutcome.AlreadyConfirmed;
-    if (booking.Status != BookingStatus.Pending) throw new InvalidOperationException("Only Pending bookings can be confirmed after payment.");
-    var place = await _context.Fields
-                           .AsNoTracking()
-                           .Where(field => field.Id == booking.FieldId)
-                           .Select(field => new { field.Status, CenterStatus = field.SportCenter!.Status })
-                           .FirstOrDefaultAsync();
-    if (place is null || place.Status != FieldStatus.Active || place.CenterStatus != SportCenterStatus.Active)
-    {
-        booking.Status = BookingStatus.Cancelled;
-        booking.CancelledAt = DateTime.UtcNow;
-        booking.CancellationReason = SystemCancellationPrefix + "The field became unavailable before the payment was completed. The payment is refunded in full.";
-        await _bookingRepo.UpdateAsync(booking);
-        return PaymentConfirmationOutcome.CancelledBecauseUnavailable;
-    }
-
-    booking.Status = BookingStatus.Confirmed;
-    await _bookingRepo.UpdateAsync(booking);
-    return PaymentConfirmationOutcome.Confirmed;
-});
-
+            {
+                var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
+                if (booking.Status == BookingStatus.Confirmed) return PaymentConfirmationOutcome.AlreadyConfirmed;
+                if (booking.Status != BookingStatus.Pending) throw new InvalidOperationException("Only pending bookings can be confirmed after payment");
+                var place = await _context.Fields
+                    .AsNoTracking()
+                    .Where(field => field.Id == booking.FieldId)
+                    .Select(field => new { field.Status, CenterStatus = field.SportCenter!.Status })
+                    .FirstOrDefaultAsync();
+                if (place is null || place.Status != FieldStatus.Active || place.CenterStatus != SportCenterStatus.Active)
+                {
+                    booking.Status = BookingStatus.Cancelled;
+                    booking.CancelledAt = DateTime.UtcNow;
+                    booking.CancellationReason = SystemCancellationPrefix + "The field became unavailable before the payment was completed. The payment is refunded in full";
+                    await _bookingRepo.UpdateAsync(booking);
+                    return PaymentConfirmationOutcome.CancelledBecauseUnavailable;
+                }
+                booking.Status = BookingStatus.Confirmed;
+                await _bookingRepo.UpdateAsync(booking);
+                return PaymentConfirmationOutcome.Confirmed;
+            });
             if (outcome == PaymentConfirmationOutcome.Confirmed)
             {
                 await NotifySafelyAsync(() => _notificationService.NotifyBookingConfirmedAsync(bookingId), "confirmed after payment", bookingId);
             }
             else if (outcome == PaymentConfirmationOutcome.CancelledBecauseUnavailable)
             {
-                await NotifySafelyAsync(() => _notificationService.NotifyBookingCancelledAsync(bookingId), "cancelled because the field became unavailable", bookingId);
-                throw new InvalidOperationException("The booking was cancelled because its field or sport center became unavailable during payment.");
+                decimal? refundAmount = null;
+                try { refundAmount = Math.Max(await _refundService.GetNetPaidAsync(bookingId), 0m); }
+                catch (Exception exception) { _logger.LogWarning(exception, "Could not read the refund amount of booking {BookingId}", bookingId); }
+                await NotifySafelyAsync(() => _notificationService.NotifyBookingCancelledAsync(bookingId, refundAmount), "cancelled because the field became unavailable", bookingId);
+                throw new InvalidOperationException("The booking was cancelled because its field or sport center became unavailable during payment");
             }
         }
 
@@ -235,17 +228,15 @@ namespace SportManagement.Services.Implements
         public async Task<BookingDetailDto> CompleteAsync(Guid bookingId, Guid ownerId)
         {
             ValidateId(bookingId, nameof(bookingId));
-
             await ExecuteSerializableTransactionAsync(async () =>
             {
-                var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+                var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
                 EnsureOwnerAuthorization(booking, ownerId);
-                if (booking.Status != BookingStatus.Confirmed) throw new InvalidOperationException("Only Confirmed bookings can be completed.");
+                if (booking.Status != BookingStatus.Confirmed) throw new InvalidOperationException("Only confirmed bookings can be completed");
                 EnsureBookingHasEnded(booking);
                 booking.Status = BookingStatus.Completed;
                 await _bookingRepo.UpdateAsync(booking);
             });
-
             await NotifySafelyAsync(() => _notificationService.NotifyBookingCompletedAsync(bookingId), "completed", bookingId);
             return await GetBookingDetailAsync(bookingId, ownerId);
         }
@@ -255,10 +246,10 @@ namespace SportManagement.Services.Implements
             ValidateId(bookingId, nameof(bookingId));
             ValidateId(ownerId, nameof(ownerId));
             ArgumentException.ThrowIfNullOrWhiteSpace(checkInCode);
-            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
             EnsureOwnerAuthorization(booking, ownerId);
-            if (booking.Status != BookingStatus.Confirmed) throw new InvalidOperationException("Only Confirmed bookings can be checked in.");
-            if (!string.Equals(booking.CheckInCode, checkInCode, StringComparison.Ordinal)) throw new InvalidOperationException("The check-in code is invalid.");
+            if (booking.Status != BookingStatus.Confirmed) throw new InvalidOperationException("Only confirmed bookings can be checked in");
+            if (!string.Equals(booking.CheckInCode, checkInCode, StringComparison.Ordinal)) throw new InvalidOperationException("Check-in code is invalid");
             EnsureBookingHasNotEnded(booking); return HideCheckInCodeFromOthers(MapToResponseDto(booking), booking, ownerId);
         }
 
@@ -266,20 +257,18 @@ namespace SportManagement.Services.Implements
         {
             ValidateId(bookingId, nameof(bookingId));
             ValidateId(ownerId, nameof(ownerId));
-
             var wasMarkedNoShow = await ExecuteSerializableTransactionAsync(async () =>
             {
-                var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+                var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
                 await _context.Entry(booking).ReloadAsync();
                 EnsureOwnerAuthorization(booking, ownerId);
                 if (booking.Status == BookingStatus.NoShow) return false;
-                if (booking.Status != BookingStatus.Confirmed) throw new InvalidOperationException("Only Confirmed bookings can be marked as NoShow.");
-                if (!HasFirstSlotStarted(booking)) throw new InvalidOperationException("A booking can only be marked as NoShow after its first slot has started.");
+                if (booking.Status != BookingStatus.Confirmed) throw new InvalidOperationException("Only confirmed bookings can be marked as noshow");
+                if (!HasFirstSlotStarted(booking)) throw new InvalidOperationException("Booking can only be marked as noshow after its first slot has started");
                 booking.Status = BookingStatus.NoShow;
                 await _bookingRepo.UpdateAsync(booking);
                 return true;
             });
-
             if (wasMarkedNoShow)
             {
                 await NotifySafelyAsync(() => _notificationService.NotifyBookingNoShowAsync(bookingId), "no-show", bookingId);
@@ -293,7 +282,6 @@ namespace SportManagement.Services.Implements
             var lastProcessedId = Guid.Empty;
             var expiredCount = 0;
             var batchCount = 0;
-
             while (batchCount < maximumBatches)
             {
                 var now = AppTime.Now;
@@ -320,7 +308,6 @@ namespace SportManagement.Services.Implements
                     .Select(booking => booking.Id)
                     .Take(batchSize)
                     .ToListAsync();
-
                 if (candidateIds.Count == 0) break;
                 batchCount++;
                 foreach (var bookingId in candidateIds)
@@ -332,20 +319,18 @@ namespace SportManagement.Services.Implements
                         {
                             var booking = await _bookingRepo.GetByIdAsync(bookingId);
                             if (booking is null) return false;
-
                             await _context.Entry(booking).ReloadAsync();
                             if (booking.Status != BookingStatus.Pending) return false;
                             if (!booking.BookingDate.HasValue)
                             {
-                                _logger.LogDebug("Pending booking {BookingId} has no date and was skipped during expiry.", bookingId);
+                                _logger.LogDebug("Pending booking {BookingId} has no date and was skipped during expiry", bookingId);
                                 return false;
                             }
                             if (booking.BookingSlots.Count == 0)
                             {
-                                _logger.LogDebug("Pending booking {BookingId} has no slots and was skipped during expiry.", bookingId);
+                                _logger.LogDebug("Pending booking {BookingId} has no slots and was skipped during expiry", bookingId);
                                 return false;
                             }
-
                             DateTime firstSlotStart;
                             try
                             {
@@ -353,7 +338,7 @@ namespace SportManagement.Services.Implements
                             }
                             catch (InvalidOperationException)
                             {
-                                _logger.LogDebug("Pending booking {BookingId} has no slot start time and was skipped during expiry.", bookingId);
+                                _logger.LogDebug("Pending booking {BookingId} has no slot start time and was skipped during expiry", bookingId);
                                 return false;
                             }
                             var hasStarted = firstSlotStart < AppTime.Now;
@@ -367,10 +352,10 @@ namespace SportManagement.Services.Implements
                             if (!hasStarted && !isAbandoned)
                                 return false;
                             var successfulPayments = await _context.Payments
-                                                       .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
-                                                       .Select(payment => payment.Amount)
-                                                       .ToListAsync();
-                            if (successfulPayments.Count > 1) throw new InvalidOperationException($"Booking {bookingId} has more than one Succeeded payment; this is a data inconsistency.");
+                                .Where(payment => payment.BookingId == bookingId && payment.Status == PaymentStatus.Succeeded)
+                                .Select(payment => payment.Amount)
+                                .ToListAsync();
+                            if (successfulPayments.Count > 1) throw new InvalidOperationException($"Booking {bookingId} has more than one succeeded payment; this is data inconsistency");
                             var paid = successfulPayments.Sum();
                             var refunded = await _context.Refunds
                                 .Where(refund => refund.Payment != null
@@ -379,13 +364,12 @@ namespace SportManagement.Services.Implements
                                 .SumAsync(refund => (decimal?)refund.Amount) ?? 0m;
                             if (paid - refunded > 0m)
                             {
-                                _logger.LogCritical("Pending booking {BookingId} has positive NetPaid and was not expired.", bookingId);
+                                _logger.LogCritical("Pending booking {BookingId} has positive NetPaid and was not expired", bookingId);
                                 return false;
                             }
-
                             booking.Status = BookingStatus.Expired;
                             if (!hasStarted)
-                                booking.CancellationReason = SystemCancellationPrefix + "The booking was not paid in time.";
+                                booking.CancellationReason = SystemCancellationPrefix + "Booking was not paid in time";
                             await _bookingRepo.UpdateAsync(booking);
                             return true;
                         });
@@ -401,10 +385,8 @@ namespace SportManagement.Services.Implements
                         _logger.LogError(exception, "Failed to expire pending booking {BookingId}; other bookings will continue.", bookingId);
                     }
                 }
-
                 if (candidateIds.Count < batchSize) break;
             }
-
             if (batchCount == maximumBatches) _logger.LogWarning("Pending booking expiry reached its per-run limit of {MaximumBatches} batches.", maximumBatches);
             return expiredCount;
         }
@@ -428,12 +410,11 @@ namespace SportManagement.Services.Implements
             var quote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
             string? reason = null;
             if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
-                reason = "Only Pending or Confirmed bookings can be cancelled.";
+                reason = "Only pending or confirmed bookings can be cancelled";
             else if (HasFirstSlotStarted(booking))
-                reason = "The booking cannot be cancelled after its first slot has started.";
+                reason = "Booking cannot be cancelled after its first slot has started";
             else if (quote.NetPaid > 0m && !quote.IsSupported)
-                reason = quote.Message ?? "The payment is not supported for refunds.";
-
+                reason = quote.Message ?? "Payment is not supported for refunds";
             return new BookingCancellationEligibilityDto
             {
                 IsAllowed = reason is null,
@@ -461,7 +442,7 @@ namespace SportManagement.Services.Implements
             ArgumentNullException.ThrowIfNull(reason);
             var prefix = GetCancellationPrefix(cancellationKind);
             var storedReason = BuildCancellationReason(prefix, reason);
-            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
             EnsureCancellationAuthorization(booking, requesterId, cancellationKind);
             if (booking.Status == BookingStatus.Cancelled)
             {
@@ -475,40 +456,40 @@ namespace SportManagement.Services.Implements
             var quote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
             EnsureRefundSupportedBeforeCancellation(quote);
             var transitioned = await ExecuteSerializableTransactionAsync(async () =>
-{
-    var currentBooking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
-    await _context.Entry(currentBooking).ReloadAsync();
-    EnsureCancellationAuthorization(currentBooking, requesterId, cancellationKind);
-    if (currentBooking.Status == BookingStatus.Cancelled)
-    {
-        EnsureMatchingCancellationPrefix(currentBooking, prefix);
-        return false;
-    }
-
-    EnsureCancellationStatus(currentBooking, cancellationKind);
-    if (cancellationKind == CancellationKind.Player) EnsureFirstSlotHasNotStarted(currentBooking);
-    currentBooking.Status = BookingStatus.Cancelled;
-    currentBooking.CancelledAt = DateTime.UtcNow;
-    currentBooking.CancellationReason = storedReason;
-    await _bookingRepo.UpdateAsync(currentBooking);
-    return true;
-});
+            {
+                var currentBooking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+                await _context.Entry(currentBooking).ReloadAsync();
+                EnsureCancellationAuthorization(currentBooking, requesterId, cancellationKind);
+                if (currentBooking.Status == BookingStatus.Cancelled)
+                {
+                    EnsureMatchingCancellationPrefix(currentBooking, prefix);
+                    return false;
+                }
+                EnsureCancellationStatus(currentBooking, cancellationKind);
+                if (cancellationKind == CancellationKind.Player) EnsureFirstSlotHasNotStarted(currentBooking);
+                currentBooking.Status = BookingStatus.Cancelled;
+                currentBooking.CancelledAt = DateTime.UtcNow;
+                currentBooking.CancellationReason = storedReason;
+                await _bookingRepo.UpdateAsync(currentBooking);
+                return true;
+            });
 
             if (transitioned)
             {
-                Func<Task> notification = cancellationKind == CancellationKind.Player ? () => _notificationService.NotifyOwnerBookingCancelledAsync(bookingId) : () => _notificationService.NotifyBookingCancelledAsync(bookingId);
-                await NotifySafelyAsync(notification, "cancelled", bookingId);
                 var freshQuote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
+                var refundAmount = !freshQuote.IsSupported ? (decimal?)null
+                    : cancellationKind == CancellationKind.Player ? Math.Max(freshQuote.RefundAmount, 0m) : Math.Max(freshQuote.NetPaid, 0m);
+                Func<Task> notification = cancellationKind == CancellationKind.Player ? () => _notificationService.NotifyOwnerBookingCancelledAsync(bookingId, refundAmount) : () => _notificationService.NotifyBookingCancelledAsync(bookingId, refundAmount); await NotifySafelyAsync(notification, "cancelled", bookingId);
                 if (freshQuote.NetPaid > 0m && !freshQuote.IsSupported)
                 {
-                    _logger.LogCritical("Booking {BookingId} is cancelled with money paid, but its refund is unsupported and requires manual handling.", bookingId);
-                    throw new InvalidOperationException("The booking is cancelled, but its refund is unsupported and manual handling is required.");
+                    _logger.LogCritical("Booking {BookingId} is cancelled with money paid, but its refund is unsupported and requires manual handling", bookingId);
+                    throw new InvalidOperationException("Booking is cancelled, but its refund is unsupported and manual handling is required");
                 }
                 await CreateCancellationRefundIfNeededAsync(bookingId, requesterId, cancellationKind, storedReason, freshQuote, retry: false);
             }
             else
             {
-                var cancelledBooking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+                var cancelledBooking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
                 EnsureMatchingCancellationPrefix(cancelledBooking, prefix);
                 await RetryRefundIfNeededAsync(cancelledBooking, requesterId, cancellationKind);
             }
@@ -524,8 +505,8 @@ namespace SportManagement.Services.Implements
             if (quote.NetPaid <= 0m) return;
             if (cancellationKind == CancellationKind.Player && HasFirstSlotStarted(booking))
             {
-                var exception = new InvalidOperationException("The booking is cancelled, but the refund must be handled manually with the owner.");
-                _logger.LogCritical(exception, "The refund for cancelled booking {BookingId} requires manual handling.", booking.Id);
+                var exception = new InvalidOperationException("Booking is cancelled, but the refund must be handled manually with the owner");
+                _logger.LogCritical(exception, "Refund for cancelled booking {BookingId} requires manual handling", booking.Id);
                 throw exception;
             }
             if (cancellationKind == CancellationKind.Player && quote.RefundAmount <= 0m) return;
@@ -552,15 +533,15 @@ namespace SportManagement.Services.Implements
             }
             catch (Exception exception)
             {
-                _logger.LogCritical(exception, "The booking {BookingId} is cancelled, but its refund request failed; retry={Retry}.", bookingId, retry);
-                throw new InvalidOperationException("The booking is cancelled, but the refund request must be retried.", exception);
+                _logger.LogCritical(exception, "Booking {BookingId} is cancelled, but its refund request failed; retry={Retry}", bookingId, retry);
+                throw new InvalidOperationException("Booking is cancelled, but the refund request must be retried", exception);
             }
         }
 
         private static void EnsureRefundSupportedBeforeCancellation(SportManagement.DTOs.Refunds.Responses.CancellationRefundQuoteDto quote)
         {
             if (quote.NetPaid > 0m && !quote.IsSupported)
-                throw new InvalidOperationException(quote.Message ?? "The payment is not supported for refunds; the booking was not cancelled.");
+                throw new InvalidOperationException(quote.Message ?? "Payment is not supported for refunds; the booking was not cancelled");
         }
 
         private static void EnsureCancellationAuthorization(Bookings booking, Guid requesterId, CancellationKind cancellationKind)
@@ -576,20 +557,19 @@ namespace SportManagement.Services.Implements
             if (cancellationKind == CancellationKind.Rejection)
             {
                 if (booking.Status != BookingStatus.Pending)
-                    throw new InvalidOperationException("Only Pending bookings can be rejected.");
+                    throw new InvalidOperationException("Only Pending bookings can be rejected");
                 return;
             }
             if (cancellationKind == CancellationKind.Owner && booking.Status != BookingStatus.Confirmed)
-                throw new InvalidOperationException("Only Confirmed bookings can be cancelled by the owner. Reject a Pending booking instead.");
-
+                throw new InvalidOperationException("Only Confirmed bookings can be cancelled by the owner. Reject a Pending booking instead");
             if (booking.Status is not (BookingStatus.Pending or BookingStatus.Confirmed))
-                throw new InvalidOperationException("Only Pending or Confirmed bookings can be cancelled.");
+                throw new InvalidOperationException("Only pending or confirmed bookings can be cancelled");
         }
 
         private static void EnsureFirstSlotHasNotStarted(Bookings booking)
         {
             if (HasFirstSlotStarted(booking))
-                throw new InvalidOperationException("The booking cannot be cancelled after its first slot has started.");
+                throw new InvalidOperationException("Booking cannot be cancelled after its first slot has started");
         }
 
         private static bool HasFirstSlotStarted(Bookings booking)
@@ -600,13 +580,13 @@ namespace SportManagement.Services.Implements
         private static DateTime GetBookingStartTime(Bookings booking)
         {
             if (!booking.BookingDate.HasValue)
-                throw new InvalidOperationException("The booking must have a date.");
+                throw new InvalidOperationException("Booking must have date");
             var startTimes = booking.BookingSlots
-    .Where(slot => slot.Slot?.StartTime.HasValue == true)
-    .Select(slot => slot.Slot!.StartTime!.Value)
-    .ToList();
+                .Where(slot => slot.Slot?.StartTime.HasValue == true)
+                .Select(slot => slot.Slot!.StartTime!.Value)
+                .ToList();
             if (startTimes.Count == 0)
-                throw new InvalidOperationException("The booking has no slot with a start time.");
+                throw new InvalidOperationException("Booking has no slot with start time");
             return booking.BookingDate.Value.ToDateTime(startTimes.Min());
         }
 
@@ -624,7 +604,7 @@ namespace SportManagement.Services.Implements
         {
             var normalizedReason = reason.Trim();
             if (normalizedReason.Length == 0 || normalizedReason.Length > MaxCancellationReasonLength)
-                throw new ArgumentException($"Cancellation reason must contain between 1 and {MaxCancellationReasonLength} characters.", nameof(reason));
+                throw new ArgumentException($"Cancellation reason must contain between 1 and {MaxCancellationReasonLength} characters", nameof(reason));
             return prefix + normalizedReason;
         }
 
@@ -632,9 +612,9 @@ namespace SportManagement.Services.Implements
         {
             var knownPrefixes = new[] { "[Player] ", "[Owner] ", "[Reject] " };
             if (booking.CancellationReason is null || !knownPrefixes.Any(prefix => booking.CancellationReason.StartsWith(prefix, StringComparison.Ordinal)))
-                throw new InvalidOperationException("The booking is already cancelled and has no recognized cancellation prefix; a refund retry is not allowed.");
+                throw new InvalidOperationException("Booking is already cancelled and has no recognized cancellation prefix; refund retry is not allowed");
             if (!booking.CancellationReason.StartsWith(expectedPrefix, StringComparison.Ordinal))
-                throw new InvalidOperationException("The booking is already cancelled by someone else or for another reason.");
+                throw new InvalidOperationException("Booking is already cancelled by someone else or for another reason");
         }
 
         private static string? GetDisplayCancellationReason(string? reason)
@@ -678,11 +658,10 @@ namespace SportManagement.Services.Implements
                 }
                 catch (Exception rollbackException)
                 {
-                    _logger.LogError(rollbackException, "Rollback failed while handling a booking operation failure.");
+                    _logger.LogError(rollbackException, "Rollback failed while handling a booking operation failure");
                 }
-
                 if (ContainsSqlServerDeadlock(exception))
-                    throw new ConcurrencyConflictException("The booking operation conflicted with another database transaction. Please retry the request.", exception);
+                    throw new ConcurrencyConflictException("The booking operation conflicted with another database transaction. Please retry the request", exception);
                 throw;
             }
         }
@@ -700,13 +679,13 @@ namespace SportManagement.Services.Implements
             }
             catch (Exception exception)
             {
-                _logger.LogError(exception, "Failed to send the {EventName} notification for booking {BookingId}.", eventName, bookingId);
+                _logger.LogError(exception, "Failed to send the {EventName} notification for booking {BookingId}", eventName, bookingId);
             }
         }
 
         private async Task<BookingDetailDto> GetBookingDetailAsync(Guid bookingId, Guid viewerId)
         {
-            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found.");
+            var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
             return HideCheckInCodeFromOthers(MapToDetailDto(booking), booking, viewerId);
         }
 
@@ -719,44 +698,44 @@ namespace SportManagement.Services.Implements
         private static void EnsurePlayerOwnsBooking(Bookings booking, Guid userId)
         {
             if (booking.UserId != userId)
-                throw new InvalidOperationException("Only the booking's player can perform this operation.");
+                throw new InvalidOperationException("Only booking's player can perform this operation");
         }
 
         private static void EnsureOwnerAuthorization(Bookings booking, Guid ownerId)
         {
             ValidateId(ownerId, nameof(ownerId));
             if (booking.Field?.SportCenter?.OwnerId != ownerId)
-                throw new InvalidOperationException("Only the sport-center owner can perform this operation.");
+                throw new InvalidOperationException("Only sportcenter owner can perform this operation");
         }
 
         private static void EnsurePending(Bookings booking)
         {
             if (booking.Status != BookingStatus.Pending)
-                throw new InvalidOperationException("Only Pending bookings can be updated.");
+                throw new InvalidOperationException("Only pending bookings can be updated");
         }
 
         private static void EnsureBookingHasEnded(Bookings booking)
         {
             if (AppTime.Now <= GetBookingEndTime(booking))
-                throw new InvalidOperationException("The booking cannot be completed until its last slot has ended.");
+                throw new InvalidOperationException("Booking cannot be completed until its last slot has ended");
         }
 
         private static void EnsureBookingHasNotEnded(Bookings booking)
         {
             if (AppTime.Now > GetBookingEndTime(booking))
-                throw new InvalidOperationException("The booking's last slot has already ended.");
+                throw new InvalidOperationException("Booking's last slot has already ended");
         }
 
         private static DateTime GetBookingEndTime(Bookings booking)
         {
             if (!booking.BookingDate.HasValue)
-                throw new InvalidOperationException("The booking must have a date.");
+                throw new InvalidOperationException("Booking must have date");
             var endTimes = booking.BookingSlots
-    .Where(slot => slot.Slot?.EndTime.HasValue == true)
-    .Select(slot => slot.Slot!.EndTime!.Value)
-    .ToList();
+                .Where(slot => slot.Slot?.EndTime.HasValue == true)
+                .Select(slot => slot.Slot!.EndTime!.Value)
+                .ToList();
             if (endTimes.Count == 0)
-                throw new InvalidOperationException("The booking has no slot with an end time.");
+                throw new InvalidOperationException("Booking has no slot with end time");
             return booking.BookingDate.Value.ToDateTime(endTimes.Max());
         }
 
@@ -800,10 +779,10 @@ namespace SportManagement.Services.Implements
             ArgumentException.ThrowIfNullOrWhiteSpace(checkInCode);
             var code = checkInCode.Trim().Replace(" ", string.Empty).ToUpperInvariant();
             var booking = await OwnerBookingsQuery(ownerId)
-    .Where(b => b.CheckInCode == code)
-    .OrderByDescending(b => b.CreatedAt)
-    .FirstOrDefaultAsync()
-    ?? throw new KeyNotFoundException("No booking of your sport centers has this check-in code.");
+                .Where(b => b.CheckInCode == code)
+                .OrderByDescending(b => b.CreatedAt)
+                .FirstOrDefaultAsync()
+                ?? throw new KeyNotFoundException("No booking of your sport centers has this check-in code");
             return MapToOwnerRowDto(booking);
         }
 
@@ -857,7 +836,6 @@ namespace SportManagement.Services.Implements
             const string alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
             var code = new char[8];
             for (var index = 0; index < code.Length; index++) code[index] = alphabet[RandomNumberGenerator.GetInt32(alphabet.Length)];
-
             return new string(code);
         }
 
@@ -884,10 +862,10 @@ namespace SportManagement.Services.Implements
             if (lines.Any(line => line.Quantity <= 0))
                 throw new ArgumentException("Service quantities must be greater than zero.", nameof(services));
             return lines
-                          .GroupBy(line => line.ServiceId)
-                          .Select(group => (ServiceId: group.Key, Quantity: group.Sum(line => line.Quantity)))
-                          .OrderBy(item => item.ServiceId)
-                          .ToList();
+                .GroupBy(line => line.ServiceId)
+                .Select(group => (ServiceId: group.Key, Quantity: group.Sum(line => line.Quantity)))
+                .OrderBy(item => item.ServiceId)
+                .ToList();
         }
 
         private static bool ContainsSqlServerDeadlock(Exception exception)

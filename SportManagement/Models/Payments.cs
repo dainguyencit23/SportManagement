@@ -10,7 +10,6 @@ namespace SportManagement.Models
         Succeeded = 3,
         Failed = 4,
         Cancelled = 5,
-        // ASSUMPTION: no longer used. Refund state lives in Refunds.Status.
         RefundPending = 6,
         Refunded = 7,
         RefundFailed = 8,
@@ -39,7 +38,6 @@ namespace SportManagement.Models
         public decimal Amount { get; set; }
         public PaymentMethod? PaymentMethod { get; set; }
         public PaymentStatus Status { get; set; } = PaymentStatus.Pending;
-
         public DateTime? PaidAt { get; set; }
         public DateTime? ExpiresAt { get; set; }
         [StringLength(100)]

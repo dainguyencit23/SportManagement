@@ -71,23 +71,19 @@ public sealed class SportCentersController : ControllerBase
         return NoContent();
     }
 
-    // multipart/form-data: one or more "files" (JPG/PNG/WEBP, max 5 MB each, max 10 per request).
     [Authorize(Roles = "Owner")]
     [HttpPost("{id:guid}/images/upload")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ImageFileRules.MaxRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = ImageFileRules.MaxRequestBytes)]
-    public async Task<ActionResult<IReadOnlyList<SportCenterImageDto>>> UploadImages(Guid id, [FromForm] ImagesUploadRequestDto request)
-        => Ok(await _sportCenterService.UploadImagesAsync(id, User.GetUserId(), request.Files));
+    public async Task<ActionResult<IReadOnlyList<SportCenterImageDto>>> UploadImages(Guid id, [FromForm] ImagesUploadRequestDto request) => Ok(await _sportCenterService.UploadImagesAsync(id, User.GetUserId(), request.Files));
 
-    // multipart/form-data: "file". Replaces the image in place; the image id stays the same.
     [Authorize(Roles = "Owner")]
     [HttpPut("{id:guid}/images/{imageId:guid}")]
     [Consumes("multipart/form-data")]
     [RequestSizeLimit(ImageFileRules.MaxBytes + 1024 * 1024)]
     [RequestFormLimits(MultipartBodyLengthLimit = ImageFileRules.MaxBytes + 1024 * 1024)]
-    public async Task<ActionResult<SportCenterImageDto>> ReplaceImage(Guid id, Guid imageId, [FromForm] ImageUploadRequestDto request)
-        => Ok(await _sportCenterService.ReplaceImageAsync(id, User.GetUserId(), imageId, request.File));
+    public async Task<ActionResult<SportCenterImageDto>> ReplaceImage(Guid id, Guid imageId, [FromForm] ImageUploadRequestDto request) => Ok(await _sportCenterService.ReplaceImageAsync(id, User.GetUserId(), imageId, request.File));
 
     [Authorize(Roles = "Owner")]
     [HttpDelete("{id:guid}/images/{imageId:guid}")]

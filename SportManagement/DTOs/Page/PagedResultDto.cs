@@ -22,7 +22,6 @@
             TotalCount = totalCount;
             PageNumber = pageNumber;
             PageSize = pageSize;
-
             TotalPages = pageSize == 0 ? 0 : (int)Math.Ceiling(totalCount / (double)pageSize);
         }
     }

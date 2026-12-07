@@ -6,7 +6,7 @@ public static class ClaimsPrincipalExtensions
 {
     public static Guid GetUserId(this ClaimsPrincipal user)
     {
-        return user.TryGetUserId(out var userId) ? userId : throw new UnauthorizedAccessException("You must be signed in to perform this operation.");
+        return user.TryGetUserId(out var userId) ? userId : throw new UnauthorizedAccessException("You must be signed in to perform this operation");
     }
     public static bool TryGetUserId(this ClaimsPrincipal user, out Guid userId)
     {

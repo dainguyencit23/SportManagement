@@ -1,5 +1,4 @@
 ﻿using SportManagement.DTOs.AdminUnits;
-
 namespace SportManagement.Services.Interfaces
 {
     public interface IAdminUnitService

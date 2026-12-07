@@ -1,14 +1,13 @@
 using System.Text.RegularExpressions;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
-
 namespace SportManagement.Services.Implements
 {
     internal static class PhoneRules
     {
-        public const int MaxLength = 20;      
+        public const int MaxLength = 20;
         public const int MinDigits = 8;
-        public const int MaxDigits = 15;      
+        public const int MaxDigits = 15;
 
         private static readonly Regex Format = new(@"^\+?[0-9\s\-().]+$", RegexOptions.Compiled);
 
@@ -16,7 +15,6 @@ namespace SportManagement.Services.Implements
         {
             if (string.IsNullOrWhiteSpace(phone) || phone.Length > MaxLength || !Format.IsMatch(phone))
                 return false;
-
             var digits = CountDigits(phone);
             return digits >= MinDigits && digits <= MaxDigits;
         }
@@ -25,10 +23,8 @@ namespace SportManagement.Services.Implements
         {
             if (phone.Length > MaxLength)
                 throw new ArgumentException($"Phone number must not exceed {MaxLength} characters.");
-
             if (!IsValid(phone))
-                throw new ArgumentException(
-                    $"Phone number must contain {MinDigits} to {MaxDigits} digits.");
+                throw new ArgumentException($"Phone number must contain {MinDigits} to {MaxDigits} digits.");
         }
 
         public static string Normalize(string phone)

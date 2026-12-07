@@ -246,30 +246,6 @@ builder.Services.AddAuthorization();
 var app = builder.Build();
 if (!useMockPaymentGateway)
     app.Logger.LogWarning("No production payment gateway is configured; payments are unavailable in this environment.");
-// Check the database connection, then seed data
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-
-    bool connected = await db.Database.CanConnectAsync();
-
-    Console.WriteLine(connected
-        ? "DATABASE CONNECTED SUCCESSFULLY!"
-        : "DATABASE CONNECTION FAILED!");
-
-    if (connected)
-    {
-        try
-        {
-            await DbSeeder.SeedAsync(db, app.Configuration, app.Environment, app.Logger);
-        }
-        catch (Exception exception)
-        {
-            app.Logger.LogError(exception, "Seeding required data failed; the application keeps running.");
-        }
-    }
-}
-
 app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {

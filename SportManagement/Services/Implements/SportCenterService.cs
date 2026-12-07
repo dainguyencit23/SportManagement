@@ -233,19 +233,26 @@ namespace SportManagement.Services.Implements
             if (cancelledBookingIds == null)
                 return null;
 
+            var refundAmounts = new Dictionary<Guid, decimal>();
             foreach (var bookingId in cancelledBookingIds)
-                await RefundSuspendedBookingAsync(bookingId, cancellationReason);
+            {
+                var refundAmount = await RefundSuspendedBookingAsync(bookingId, cancellationReason);
+                if (refundAmount.HasValue)
+                    refundAmounts[bookingId] = refundAmount.Value;
+            }
             await SafeNotifyAsync(() => _notificationService.NotifySportCenterSuspendedAsync(centerId));
             if (cancelledBookingIds.Count > 0)
-                await SafeNotifyAsync(() => _notificationService.NotifyBookingsCancelledBySuspensionAsync(cancelledBookingIds));
+                await SafeNotifyAsync(() => _notificationService.NotifyBookingsCancelledBySuspensionAsync(cancelledBookingIds, refundAmounts));
             return cancelledBookingIds;
         }
 
-        private async Task RefundSuspendedBookingAsync(Guid bookingId, string reason)
+        private async Task<decimal?> RefundSuspendedBookingAsync(Guid bookingId, string reason)
         {
+            decimal? netPaid = null;
             try
             {
-                if (await _refundService.GetNetPaidAsync(bookingId) <= 0m) return;
+                netPaid = Math.Max(await _refundService.GetNetPaidAsync(bookingId), 0m);
+                if (netPaid <= 0m) return 0m;
                 await _refundService.CreateAsync(null, new CreateRefundRequestDto
                 {
                     BookingId = bookingId,
@@ -257,6 +264,7 @@ namespace SportManagement.Services.Implements
             {
                 _logger.LogCritical(ex, "The suspension refund for booking {BookingId} failed and requires Admin handling.", bookingId);
             }
+            return netPaid;
         }
 
         public async Task ReactivateAsync(Guid centerId, Guid adminId)

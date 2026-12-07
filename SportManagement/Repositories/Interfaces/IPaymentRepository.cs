@@ -1,5 +1,4 @@
 using SportManagement.Models;
-
 namespace SportManagement.Repositories.Interfaces
 {
     public interface IPaymentRepository

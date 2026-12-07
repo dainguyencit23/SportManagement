@@ -1,7 +1,6 @@
 using SportManagement.DTOs.BookingRecoveries.Requests;
 using SportManagement.DTOs.BookingRecoveries.Responses;
 using SportManagement.Models;
-
 namespace SportManagement.Services.Interfaces
 {
     public interface IBookingRecoveryService

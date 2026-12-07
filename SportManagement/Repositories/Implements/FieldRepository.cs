@@ -34,9 +34,7 @@ namespace SportManagement.Repositories.Implements
         {
             return await _context.Fields
                 .Include(f => f.SportCenter)
-                .FirstOrDefaultAsync(f =>
-                    f.Id == id &&
-                    f.SportCenter!.OwnerId == ownerId);
+                .FirstOrDefaultAsync(f => f.Id == id && f.SportCenter!.OwnerId == ownerId);
         }
 
         public async Task<IEnumerable<Fields>> GetByCenterAsync(Guid sportCenterId)
@@ -53,10 +51,7 @@ namespace SportManagement.Repositories.Implements
         {
             ValidatePagination(ref pageNumber, ref pageSize);
             var query = _context.Fields
-                .Where(f =>
-                    f.SportCenterId == sportCenterId &&
-                    f.Status == FieldStatus.Active &&
-                    f.SportCenter!.Status == SportCenterStatus.Active)
+                .Where(f => f.SportCenterId == sportCenterId && f.Status == FieldStatus.Active && f.SportCenter!.Status == SportCenterStatus.Active)
                 .AsNoTracking();
 
             if (!string.IsNullOrWhiteSpace(fieldType))
@@ -75,9 +70,7 @@ namespace SportManagement.Repositories.Implements
         {
             ValidatePagination(ref pageNumber, ref pageSize);
             var query = _context.Fields
-                .Where(f =>
-                    f.Status == FieldStatus.Active &&
-                    f.SportCenter!.Status == SportCenterStatus.Active)
+                .Where(f => f.Status == FieldStatus.Active && f.SportCenter!.Status == SportCenterStatus.Active)
                 .Include(f => f.SportCenter)
                 .AsNoTracking();
             if (!string.IsNullOrWhiteSpace(fieldType))
@@ -94,10 +87,7 @@ namespace SportManagement.Repositories.Implements
 
         public async Task<bool> NameExistsAsync(Guid sportCenterId, string fieldName, Guid? excludeFieldId = null)
         {
-            return await _context.Fields.AnyAsync(f =>
-                f.SportCenterId == sportCenterId &&
-                f.Status != FieldStatus.Inactive &&
-                f.FieldName == fieldName && (!excludeFieldId.HasValue || f.Id != excludeFieldId.Value));
+            return await _context.Fields.AnyAsync(f => f.SportCenterId == sportCenterId && f.Status != FieldStatus.Inactive && f.FieldName == fieldName && (!excludeFieldId.HasValue || f.Id != excludeFieldId.Value));
         }
 
         public async Task<bool> HasUpcomingConfirmedBookingsAsync(Guid fieldId)
@@ -140,13 +130,8 @@ namespace SportManagement.Repositories.Implements
             query = area switch
             {
                 RecoverySearchArea.SameCenter => query.Where(f => f.SportCenterId == originSportCenterId),
-                RecoverySearchArea.SameWard when originWardCode != null => query.Where(f =>
-                    f.SportCenterId != originSportCenterId && f.SportCenter!.WardCode == originWardCode),
-                RecoverySearchArea.SameProvince when originProvinceCode != null => query.Where(f =>
-                    f.SportCenterId != originSportCenterId
-                    && f.SportCenter!.WardCode != originWardCode
-                    && f.SportCenter.Ward != null
-                    && f.SportCenter.Ward.ProvinceCode == originProvinceCode),
+                RecoverySearchArea.SameWard when originWardCode != null => query.Where(f => f.SportCenterId != originSportCenterId && f.SportCenter!.WardCode == originWardCode),
+                RecoverySearchArea.SameProvince when originProvinceCode != null => query.Where(f => f.SportCenterId != originSportCenterId && f.SportCenter!.WardCode != originWardCode && f.SportCenter.Ward != null && f.SportCenter.Ward.ProvinceCode == originProvinceCode),
                 _ => query.Where(_ => false)
             };
 
@@ -170,9 +155,9 @@ namespace SportManagement.Repositories.Implements
         private static void ValidatePagination(ref int pageNumber, ref int pageSize)
         {
             if (pageNumber < 1)
-                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1.");
+                throw new ArgumentOutOfRangeException(nameof(pageNumber), "Page number must be at least 1");
             if (pageSize < 1 || pageSize > 100)
-                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100.");
+                throw new ArgumentOutOfRangeException(nameof(pageSize), "Page size must be between 1 and 100");
         }
     }
 }
