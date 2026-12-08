@@ -263,6 +263,21 @@ namespace SportManagement.Repositories.Implements
                 b.CancelledAt = nowUtc;
                 b.CancellationReason = reason;
             }
+            var openRecovery = new[] { BookingRecoveryStatus.Pending, BookingRecoveryStatus.OptionsAvailable, BookingRecoveryStatus.AwaitingUserConfirmation };
+            var recoveries = await _context.BookingRecoveries
+                .Where(r => ids.Contains(r.BookingId) && openRecovery.Contains(r.Status))
+                .ToListAsync();
+            foreach (var r in recoveries)
+            {
+                r.Status = BookingRecoveryStatus.Cancelled;
+                r.ResolvedAt = nowUtc;
+            }
+            var recoveryIds = recoveries.Select(r => r.Id).ToList();
+            var options = await _context.RecoveryOptions
+                .Where(o => recoveryIds.Contains(o.RecoveryId) && o.Status == RecoveryOptionStatus.Available)
+                .ToListAsync();
+            foreach (var o in options)
+                o.Status = RecoveryOptionStatus.Expired;
             await _context.SaveChangesAsync();
             await tx.CommitAsync();
             return ids;

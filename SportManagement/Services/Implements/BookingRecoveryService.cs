@@ -181,8 +181,12 @@ namespace SportManagement.Services.Implements
                     var centers = await _context.Fields
                         .AsNoTracking()
                         .Where(field => field.Id == currentBooking.FieldId || field.Id == option.FieldId)
-                        .Select(field => new { field.Id, field.SportCenterId })
+                        .Select(field => new { field.Id, field.SportCenterId, field.FieldType })
                         .ToListAsync();
+                    var currentType = centers.FirstOrDefault(item => item.Id == currentBooking.FieldId)?.FieldType?.Trim();
+                    var optionType = centers.FirstOrDefault(item => item.Id == option.FieldId)?.FieldType?.Trim();
+                    if (!string.Equals(currentType, optionType, StringComparison.OrdinalIgnoreCase))
+                        return false;
                     var movesCenter = centers.Select(item => item.SportCenterId).Distinct().Count() > 1;
                     var bookedServiceIds = await _context.BookingServices
                         .AsNoTracking()
@@ -229,7 +233,11 @@ namespace SportManagement.Services.Implements
             }
             var message = "Booking has been moved to the replacement field";
             bool? refundCompleted = null;
-            if (difference.Difference < 0m)
+            if (difference.Difference < 0m && booking.PaidAtVenue)
+            {
+                message = $"Booking has been moved to the replacement field. This booking is paid at the venue, so the price difference of {-difference.Difference:#,0} VND is settled at the sport center";
+            }
+            else if (difference.Difference < 0m)
             {
                 var refundWarning = await RefundSafelyAsync(booking.Id, -difference.Difference, RefundInitiatorType.Recovery, "Recovery price difference", $"recovery-cheaper:{recoveryId:N}:{optionId:N}");
                 refundCompleted = refundWarning == null;

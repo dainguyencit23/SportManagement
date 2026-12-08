@@ -10,6 +10,8 @@ namespace SportManagement.DTOs.Bookings.Responses
         public BookingStatus Status { get; set; }
         public decimal TotalPrice { get; set; }
         public DateTime CreatedAt { get; set; }
+        public bool PaidAtVenue { get; set; }
+        public DateTime? CheckedInAt { get; set; }
         public Guid FieldId { get; set; }
         public string FieldName { get; set; } = string.Empty;
         public string FieldType { get; set; } = string.Empty;

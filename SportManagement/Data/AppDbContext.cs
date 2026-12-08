@@ -68,6 +68,8 @@ public partial class AppDbContext : DbContext
                 .HasColumnType("datetime")
                 .HasDefaultValueSql("getutcdate()");
             entity.Property(e => e.CancelledAt).HasColumnType("datetime");
+            entity.Property(e => e.PaidAtVenue).HasDefaultValue(false);
+            entity.Property(e => e.CheckedInAt).HasColumnType("datetime");
             entity.HasIndex(e => new
             {
                 e.FieldId,

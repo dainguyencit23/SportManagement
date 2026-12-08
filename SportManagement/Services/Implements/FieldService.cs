@@ -17,9 +17,11 @@ namespace SportManagement.Services.Implements
         private readonly IBookingRepository _bookingRepository;
         private readonly IBookingRecoveryService _bookingRecoveryService;
         private readonly ILogger<FieldService> _logger;
+        private readonly IBookingService _bookingService;
+        private readonly IBookingRecoveryRepository _bookingRecoveryRepository;
         private const int MaxClosureReasonLength = 500;
 
-        public FieldService(IFieldRepository fieldRepository, ISportCenterRepository sportCenterRepository, IUserRepository userRepository, IBookingRepository bookingRepository, IBookingRecoveryService bookingRecoveryService, ILogger<FieldService> logger)
+        public FieldService(IFieldRepository fieldRepository, ISportCenterRepository sportCenterRepository, IUserRepository userRepository, IBookingRepository bookingRepository, IBookingRecoveryService bookingRecoveryService, ILogger<FieldService> logger, IBookingService bookingService, IBookingRecoveryRepository bookingRecoveryRepository)
         {
             _fieldRepository = fieldRepository;
             _sportCenterRepository = sportCenterRepository;
@@ -27,6 +29,8 @@ namespace SportManagement.Services.Implements
             _bookingRepository = bookingRepository;
             _bookingRecoveryService = bookingRecoveryService;
             _logger = logger;
+            _bookingService = bookingService;
+            _bookingRecoveryRepository = bookingRecoveryRepository;
         }
 
         public async Task<FieldResponseDto?> GetActiveByIdAsync(Guid fieldId)
@@ -150,20 +154,38 @@ namespace SportManagement.Services.Implements
             field.Status = FieldStatus.Maintenance;
             await _fieldRepository.UpdateAsync(field);
             var now = AppTime.Now;
-            var affectedBookingIds = (await _bookingRepository.GetUpcomingConfirmedWithDetailsAsync(field.Id, now))
-               .Where(booking => GetBookingStartTime(booking) > now)
-               .Select(booking => booking.Id)
-               .ToList();
-            var result = new FieldClosureResultDto { AffectedBookings = affectedBookingIds.Count };
-            foreach (var bookingId in affectedBookingIds)
+            var confirmedBookings = await _bookingRepository.GetUpcomingConfirmedWithDetailsAsync(field.Id, now);
+            var upcomingIds = confirmedBookings.Where(b => GetBookingStartTime(b) > now).Select(b => b.Id).ToList();
+            var inProgressIds = confirmedBookings
+                .Where(booking =>
+                    GetBookingStartTime(booking) <= now &&
+                    GetBookingEndTime(booking) > now)
+                .Select(booking => booking.Id)
+                .ToList();
+            var result = new FieldClosureResultDto { AffectedBookings = upcomingIds.Count + inProgressIds.Count };
+            foreach (var bookingId in inProgressIds)
             {
                 try
                 {
-                    var recovery = await _bookingRecoveryService.CreateRecoveryAsync(ownerId, new CreateBookingRecoveryDto
+                    await _bookingService.CancelByOwnerAsync(bookingId, ownerId, normalizedReason);
+                    result.CancelledNoReplacement++;
+                }
+                catch (Exception ex)
+                {
+                    result.Failed++;
+                    _logger.LogError(ex, "Cancelling in-progress booking {BookingId} failed while closing field {FieldId}", bookingId, field.Id);
+                }
+            }
+            foreach (var bookingId in upcomingIds)
+            {
+                try
+                {
+                    if (await _bookingRecoveryRepository.HasActiveRecoveryAsync(bookingId))
                     {
-                        BookingId = bookingId,
-                        Reason = normalizedReason
-                    });
+                        result.AlreadyInRecovery++;
+                        continue;
+                    }
+                    var recovery = await _bookingRecoveryService.CreateRecoveryAsync(ownerId, new CreateBookingRecoveryDto { BookingId = bookingId, Reason = normalizedReason });
                     if (recovery.Options.Count > 0)
                         result.OptionsOffered++;
                     else
@@ -187,6 +209,17 @@ namespace SportManagement.Services.Implements
             if (!booking.BookingDate.HasValue || startTimes.Count == 0)
                 return DateTime.MinValue;
             return booking.BookingDate.Value.ToDateTime(startTimes.Min());
+        }
+
+        private static DateTime GetBookingEndTime(Bookings booking)
+        {
+            var endTimes = booking.BookingSlots
+                .Where(slot => slot.Slot?.EndTime.HasValue == true)
+                .Select(slot => slot.Slot!.EndTime!.Value)
+                .ToList();
+            if (!booking.BookingDate.HasValue || endTimes.Count == 0)
+                return DateTime.MinValue;
+            return booking.BookingDate.Value.ToDateTime(endTimes.Max());
         }
 
         public async Task ReactivateAsync(Guid fieldId, Guid ownerId)

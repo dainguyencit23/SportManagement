@@ -153,11 +153,11 @@ namespace SportManagement.Services.Implements
                 booking.FieldId = newFieldId;
                 booking.BookingDate = newDate;
                 await _bookingRepo.UpdateAsync(booking);
+                if (slotsToAdd.Count > 0) await _bookingSlotService.AddSlotsAsync(booking.Id, slotsToAdd);
                 foreach (var slotId in slotsToRemove)
                 {
                     await _bookingSlotService.RemoveSlotAsync(booking.Id, slotId);
                 }
-                if (slotsToAdd.Count > 0) await _bookingSlotService.AddSlotsAsync(booking.Id, slotsToAdd);
                 var fieldPrice = await _pricingService.CalculateFieldPriceAsync(newFieldId, newSlotIds);
                 booking.TotalPrice = fieldPrice + await _bookingExtraService.CalculateTotalAsync(booking.Id);
                 await _bookingRepo.UpdateAsync(booking);
@@ -171,8 +171,20 @@ namespace SportManagement.Services.Implements
             {
                 var booking = await _bookingRepo.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
                 EnsureOwnerAuthorization(booking, ownerId);
-                if (booking.Status != BookingStatus.Pending) throw new InvalidOperationException("Only pending bookings can be confirmed");
+                if (booking.Status != BookingStatus.Pending)
+                    throw new InvalidOperationException("Only pending bookings can be confirmed");
+                var utcNow = DateTime.UtcNow;
+                if (await _context.Payments.AnyAsync(p => p.BookingId == booking.Id && p.Status == PaymentStatus.Pending && (p.ExpiresAt == null || p.ExpiresAt > utcNow)))
+                    throw new InvalidOperationException("Booking has VNPay payment in progress and cannot be confirmed for payment at the venue");
+                var place = await _context.Fields.AsNoTracking()
+                    .Where(f => f.Id == booking.FieldId)
+                    .Select(f => new { f.Status, CenterStatus = f.SportCenter!.Status })
+                    .FirstOrDefaultAsync();
+                if (place is null || place.Status != FieldStatus.Active || place.CenterStatus != SportCenterStatus.Active)
+                    throw new InvalidOperationException("Field or sport center is not active, booking cannot be confirmed");
+                EnsureBookingHasNotEnded(booking);
                 booking.Status = BookingStatus.Confirmed;
+                booking.PaidAtVenue = true;
                 await _bookingRepo.UpdateAsync(booking);
             });
             await NotifySafelyAsync(() => _notificationService.NotifyBookingConfirmedAsync(bookingId), "confirmed", bookingId);
@@ -250,7 +262,13 @@ namespace SportManagement.Services.Implements
             EnsureOwnerAuthorization(booking, ownerId);
             if (booking.Status != BookingStatus.Confirmed) throw new InvalidOperationException("Only confirmed bookings can be checked in");
             if (!string.Equals(booking.CheckInCode, checkInCode, StringComparison.Ordinal)) throw new InvalidOperationException("Check-in code is invalid");
-            EnsureBookingHasNotEnded(booking); return HideCheckInCodeFromOthers(MapToResponseDto(booking), booking, ownerId);
+            EnsureBookingHasNotEnded(booking);
+            if (booking.CheckedInAt == null)
+            {
+                booking.CheckedInAt = DateTime.UtcNow;
+                await _bookingRepo.UpdateAsync(booking);
+            }
+            return HideCheckInCodeFromOthers(MapToResponseDto(booking), booking, ownerId);
         }
 
         public async Task<BookingDetailDto> MarkNoShowAsync(Guid bookingId, Guid ownerId)
@@ -265,6 +283,7 @@ namespace SportManagement.Services.Implements
                 if (booking.Status == BookingStatus.NoShow) return false;
                 if (booking.Status != BookingStatus.Confirmed) throw new InvalidOperationException("Only confirmed bookings can be marked as noshow");
                 if (!HasFirstSlotStarted(booking)) throw new InvalidOperationException("Booking can only be marked as noshow after its first slot has started");
+                if (booking.CheckedInAt != null) throw new InvalidOperationException("Checked-in booking cannot be marked as noshow");
                 booking.Status = BookingStatus.NoShow;
                 await _bookingRepo.UpdateAsync(booking);
                 return true;
@@ -453,6 +472,8 @@ namespace SportManagement.Services.Implements
             EnsureCancellationStatus(booking, cancellationKind);
             if (cancellationKind == CancellationKind.Player)
                 EnsureFirstSlotHasNotStarted(booking);
+            if (cancellationKind == CancellationKind.Owner)
+                EnsureBookingHasNotEnded(booking);
             var quote = await _refundService.GetCancellationRefundQuoteAsync(bookingId);
             EnsureRefundSupportedBeforeCancellation(quote);
             var transitioned = await ExecuteSerializableTransactionAsync(async () =>
@@ -467,6 +488,7 @@ namespace SportManagement.Services.Implements
                 }
                 EnsureCancellationStatus(currentBooking, cancellationKind);
                 if (cancellationKind == CancellationKind.Player) EnsureFirstSlotHasNotStarted(currentBooking);
+                if (cancellationKind == CancellationKind.Owner) EnsureBookingHasNotEnded(currentBooking);
                 currentBooking.Status = BookingStatus.Cancelled;
                 currentBooking.CancelledAt = DateTime.UtcNow;
                 currentBooking.CancellationReason = storedReason;
@@ -497,7 +519,6 @@ namespace SportManagement.Services.Implements
             return await GetBookingDetailAsync(bookingId, requesterId);
         }
 
-        // A cancelled booking no longer needs a replacement, so its open recovery is closed without a recovery refund.
         private async Task CloseOpenRecoveriesAsync(Guid bookingId)
         {
             var openStatuses = new[] { BookingRecoveryStatus.Pending, BookingRecoveryStatus.OptionsAvailable, BookingRecoveryStatus.AwaitingUserConfirmation };
@@ -831,6 +852,8 @@ namespace SportManagement.Services.Implements
                 Status = booking.Status,
                 TotalPrice = booking.TotalPrice,
                 CreatedAt = booking.CreatedAt,
+                PaidAtVenue = booking.PaidAtVenue,
+                CheckedInAt = booking.CheckedInAt,
                 FieldId = booking.FieldId,
                 FieldName = booking.Field?.FieldName ?? string.Empty,
                 FieldType = booking.Field?.FieldType ?? string.Empty,
@@ -919,6 +942,8 @@ namespace SportManagement.Services.Implements
                 CreatedAt = booking.CreatedAt,
                 CancelledAt = booking.CancelledAt,
                 CancellationReason = GetDisplayCancellationReason(booking.CancellationReason),
+                PaidAtVenue = booking.PaidAtVenue,
+                CheckedInAt = booking.CheckedInAt,
                 FieldName = booking.Field?.FieldName,
                 FieldType = booking.Field?.FieldType,
                 SportCenterId = booking.Field?.SportCenterId,
@@ -953,6 +978,8 @@ namespace SportManagement.Services.Implements
             response.CreatedAt = baseResponse.CreatedAt;
             response.CancelledAt = baseResponse.CancelledAt;
             response.CancellationReason = baseResponse.CancellationReason;
+            response.PaidAtVenue = baseResponse.PaidAtVenue;
+            response.CheckedInAt = baseResponse.CheckedInAt;
             response.FieldName = baseResponse.FieldName;
             response.FieldType = baseResponse.FieldType;
             response.SportCenterId = baseResponse.SportCenterId;

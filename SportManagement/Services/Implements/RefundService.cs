@@ -569,7 +569,14 @@ public sealed class RefundService : IRefundService
         }).ToList();
         return new PagedResultDto<PendingRefundRequestDto>(items, totalCount, pagination.PageNumber, pagination.PageSize);
     }
-
+    public async Task<bool> CreateDuplicatePaymentRefundAsync(Guid paymentId)
+    {
+        ValidateId(paymentId, nameof(paymentId));
+        var payment = await _context.Payments.AsNoTracking().FirstOrDefaultAsync(item => item.Id == paymentId) ?? throw new KeyNotFoundException("Payment not found");
+        if (payment.Status != PaymentStatus.Succeeded || payment.RecoveryOptionId.HasValue)
+            return false;
+        return await CreateAndProcessRecoveryRefundAsync(payment.BookingId, payment.Amount, "Duplicate payment refunded automatically", $"duplicate-payment:{payment.Id:N}", payment.Id);
+    }
     public async Task<decimal> GetNetPaidAsync(Guid bookingId)
     {
         ValidateId(bookingId, nameof(bookingId));

@@ -23,5 +23,6 @@ namespace SportManagement.Services.Interfaces
         Task<PagedResultDto<OwnerBookingRowDto>> GetByOwnerAsync(Guid ownerId, OwnerBookingQueryDto query);
         Task<PagedResultDto<OwnerBookingRowDto>> GetForAdminAsync(OwnerBookingQueryDto query);
         Task<OwnerBookingRowDto> GetByCheckInCodeAsync(Guid ownerId, string checkInCode);
+
     }
 }
