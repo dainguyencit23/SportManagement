@@ -1,8 +1,8 @@
 using System.Net;
 using Microsoft.AspNetCore.Authorization;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Options;
+using SportManagement.Services.Implements;
 using SportManagement.DTOs.Payments.Gateway;
 using SportManagement.DTOs.Payments.Responses;
 using SportManagement.Services.Exceptions;
@@ -10,7 +10,6 @@ using SportManagement.Services.Interfaces;
 
 namespace SportManagement.Controllers;
 
-/// <summary>Processes VNPay IPN callbacks and displays verified browser return results.</summary>
 [ApiController]
 [Route("api/payments/vnpay")]
 public sealed class VnPayCallbackController : ControllerBase
@@ -21,33 +20,23 @@ public sealed class VnPayCallbackController : ControllerBase
     private readonly IPaymentGateway _paymentGateway;
     private readonly IWebHostEnvironment _environment;
     private readonly ILogger<VnPayCallbackController> _logger;
+    private readonly VnPayOptions _options;
 
-    /// <summary>Initializes the VNPay callback endpoints with payment services and environment logging.</summary>
-    /// <param name="paymentService">The service that applies signed IPN callbacks.</param>
-    /// <param name="paymentGateway">The gateway used to verify display-only return data.</param>
-    /// <param name="environment">The current hosting environment.</param>
-    /// <param name="logger">The callback controller logger.</param>
-    public VnPayCallbackController(
-        IPaymentService paymentService,
-        IPaymentGateway paymentGateway,
-        IWebHostEnvironment environment,
-        ILogger<VnPayCallbackController> logger)
+    public VnPayCallbackController(IPaymentService paymentService, IPaymentGateway paymentGateway, IWebHostEnvironment environment, ILogger<VnPayCallbackController> logger, IOptions<VnPayOptions> options)
     {
+        _options = options.Value;
         _paymentService = paymentService;
         _paymentGateway = paymentGateway;
         _environment = environment;
         _logger = logger;
     }
 
-    /// <summary>Accepts a VNPay IPN and returns the protocol acknowledgement as JSON.</summary>
-    /// <returns>A VNPay response code and safe message with HTTP 200.</returns>
     [HttpGet("ipn")]
     [AllowAnonymous]
     public async Task<IActionResult> Ipn()
     {
         Response.Headers["Cache-Control"] = "no-store";
         string? merchantReference = null;
-
         try
         {
             var hasUniqueParameters = TryReadQueryParameters(out var parameters);
@@ -57,45 +46,48 @@ public sealed class VnPayCallbackController : ControllerBase
                 LogIpnOutcome(merchantReference, PaymentCallbackOutcome.InvalidSignature);
                 return Ok(CreateIpnResponse("97", "Invalid signature"));
             }
-
             var result = await _paymentService.HandleGatewayCallbackAsync(parameters);
             LogIpnOutcome(merchantReference, result.Outcome);
             return Ok(MapIpnResponse(result.Outcome));
         }
         catch (ConcurrencyConflictException)
         {
-            _logger.LogWarning(
-                "VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}.",
-                merchantReference,
-                "ConcurrencyConflict");
+            _logger.LogWarning("VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}", merchantReference, "ConcurrencyConflict");
             return Ok(CreateIpnResponse("99", RetryableIpnMessage));
         }
         catch (Exception)
         {
-            _logger.LogError(
-                "VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}.",
-                merchantReference,
-                PaymentCallbackOutcome.Error);
+            _logger.LogError("VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}", merchantReference, PaymentCallbackOutcome.Error);
             return Ok(CreateIpnResponse("99", RetryableIpnMessage));
         }
     }
 
-    /// <summary>Verifies and displays the browser return without changing payment state.</summary>
-    /// <returns>A JSON result with verified details only when the callback signature is valid.</returns>
     [HttpGet("return")]
     [AllowAnonymous]
     public async Task<IActionResult> Return()
     {
         Response.Headers["Cache-Control"] = "no-store";
-        string? merchantReference = null;
+        var result = await BuildReturnResponseAsync();
+        if (string.IsNullOrWhiteSpace(_options.FrontendReturnUrl))
+            return Ok(result);
+        var query = new Dictionary<string, string?>
+        {
+            ["success"] = result.Success ? "true" : "false",
+            ["paymentId"] = result.PaymentId?.ToString(),
+            ["code"] = result.ResponseCode
+        };
+        return Redirect(Microsoft.AspNetCore.WebUtilities.QueryHelpers.AddQueryString(_options.FrontendReturnUrl, query));
+    }
 
+    private async Task<VnPayReturnResponseDto> BuildReturnResponseAsync()
+    {
+        string? merchantReference = null;
         try
         {
             var hasUniqueParameters = TryReadQueryParameters(out var parameters);
             parameters.TryGetValue("vnp_TxnRef", out merchantReference);
             if (!hasUniqueParameters)
-                return Ok(CreateUnverifiedReturnResponse("Payment result could not be verified."));
-
+                return CreateUnverifiedReturnResponse("Payment result could not be verified");
             GatewayCallbackResult callback;
             try
             {
@@ -103,45 +95,31 @@ public sealed class VnPayCallbackController : ControllerBase
             }
             catch (InvalidOperationException) when (!_environment.IsDevelopment())
             {
-                _logger.LogWarning(
-                    "VNPay return verification for merchant reference {MerchantReference} ended with outcome {Outcome}.",
-                    merchantReference,
-                    "Unavailable");
-                return Ok(CreateUnverifiedReturnResponse("Payment result is unavailable"));
+                _logger.LogWarning("VNPay return verification for merchant reference {MerchantReference} ended with outcome {Outcome}.", merchantReference, "Unavailable");
+                return CreateUnverifiedReturnResponse("Payment result is unavailable");
             }
             catch (Exception)
             {
-                _logger.LogError(
-                    "VNPay return verification for merchant reference {MerchantReference} ended with outcome {Outcome}.",
-                    merchantReference,
-                    "Error");
-                return Ok(CreateUnverifiedReturnResponse("Payment result could not be verified."));
+                _logger.LogError("VNPay return verification for merchant reference {MerchantReference} ended with outcome {Outcome}", merchantReference, "Error");
+                return CreateUnverifiedReturnResponse("Payment result could not be verified");
             }
-
             if (!callback.IsSignatureValid)
-                return Ok(CreateUnverifiedReturnResponse("Payment result could not be verified."));
+                return CreateUnverifiedReturnResponse("Payment result could not be verified");
 
-            Guid? paymentId = Guid.TryParseExact(callback.MerchantReference, "N", out var parsedPaymentId)
-                ? parsedPaymentId
-                : null;
-            var transactionSucceeded = !parameters.TryGetValue("vnp_TransactionStatus", out var transactionStatus)
-                || transactionStatus == "00";
-
-            return Ok(new VnPayReturnResponseDto
+            Guid? paymentId = Guid.TryParseExact(callback.MerchantReference, "N", out var parsedPaymentId) ? parsedPaymentId : null;
+            var transactionSucceeded = !parameters.TryGetValue("vnp_TransactionStatus", out var transactionStatus) || transactionStatus == "00";
+            return new VnPayReturnResponseDto
             {
                 Success = callback.ResponseCode == "00" && transactionSucceeded,
                 PaymentId = paymentId,
                 ResponseCode = callback.ResponseCode,
                 Message = ReturnStatusMessage
-            });
+            };
         }
         catch (Exception)
         {
-            _logger.LogError(
-                "VNPay return processing for merchant reference {MerchantReference} ended with outcome {Outcome}.",
-                merchantReference,
-                "Error");
-            return Ok(CreateUnverifiedReturnResponse("Payment result could not be verified."));
+            _logger.LogError("VNPay return processing for merchant reference {MerchantReference} ended with outcome {Outcome}", merchantReference, "Error");
+            return CreateUnverifiedReturnResponse("Payment result could not be verified");
         }
     }
 
@@ -151,13 +129,10 @@ public sealed class VnPayCallbackController : ControllerBase
         var rawQuery = Request.QueryString.Value;
         if (string.IsNullOrEmpty(rawQuery))
             return true;
-
         if (rawQuery[0] == '?')
             rawQuery = rawQuery[1..];
         if (rawQuery.Length == 0)
             return true;
-
-        // RULE: duplicate keys are rejected to prevent parameter pollution.
         foreach (var segment in rawQuery.Split('&', StringSplitOptions.None))
         {
             var separatorIndex = segment.IndexOf('=');
@@ -168,7 +143,6 @@ public sealed class VnPayCallbackController : ControllerBase
             if (!parameters.TryAdd(key, value))
                 return false;
         }
-
         return true;
     }
 
@@ -178,24 +152,14 @@ public sealed class VnPayCallbackController : ControllerBase
         {
             case PaymentCallbackOutcome.Processed:
             case PaymentCallbackOutcome.AlreadyProcessed:
-                _logger.LogInformation(
-                    "VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}.",
-                    merchantReference,
-                    outcome);
-                break;
+                _logger.LogInformation("VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}", merchantReference, outcome); break;
             case PaymentCallbackOutcome.InvalidSignature:
             case PaymentCallbackOutcome.OrderNotFoundOrInvalidMerchantReference:
             case PaymentCallbackOutcome.AmountMismatch:
-                _logger.LogWarning(
-                    "VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}.",
-                    merchantReference,
-                    outcome);
+                _logger.LogWarning("VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}", merchantReference, outcome);
                 break;
             default:
-                _logger.LogError(
-                    "VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}.",
-                    merchantReference,
-                    outcome);
+                _logger.LogError("VNPay IPN for merchant reference {MerchantReference} ended with outcome {Outcome}", merchantReference, outcome);
                 break;
         }
     }

@@ -8,6 +8,9 @@ namespace SportManagement.DTOs.SportCenters
         public string CenterName { get; set; }
         [Required(ErrorMessage = "Address is required")]
         public string Address { get; set; }
-        public string? Description { get; set; } 
+        public string? Description { get; set; }
+        [Required(ErrorMessage = "Ward is required")]
+        [StringLength(5, MinimumLength = 5, ErrorMessage = "WardCode must have 5 digits")]
+        public string WardCode { get; set; } = string.Empty;
     }
 }

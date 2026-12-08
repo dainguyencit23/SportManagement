@@ -6,6 +6,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 using SportManagement.Data;
 using SportManagement.Hubs;
+using SportManagement.Middlewares;
 using SportManagement.Models;
 using SportManagement.Repositories.Implements;
 using SportManagement.Repositories.Interfaces;
@@ -16,7 +17,6 @@ using System.Text;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// RULE: Development keeps the existing Mock-only provider behavior; other environments use the unavailable adapter.
 var paymentGatewayProvider = builder.Configuration["PaymentGateway:Provider"] ?? "Mock";
 var useMockPaymentGateway = builder.Environment.IsDevelopment();
 if (useMockPaymentGateway && string.Equals(paymentGatewayProvider, "VnPaySandbox", StringComparison.OrdinalIgnoreCase))
@@ -41,11 +41,11 @@ GoogleCredential? firebaseCredential = null;
 
 if (!string.IsNullOrWhiteSpace(firebaseJson))
 {
-    firebaseCredential = GoogleCredential.FromJson(firebaseJson);
+    firebaseCredential = CredentialFactory.FromJson<ServiceAccountCredential>(firebaseJson).ToGoogleCredential();
 }
 else if (!string.IsNullOrWhiteSpace(firebasePath) && File.Exists(firebasePath))
 {
-    firebaseCredential = GoogleCredential.FromFile(firebasePath);
+    firebaseCredential = CredentialFactory.FromFile<ServiceAccountCredential>(firebasePath).ToGoogleCredential();
 }
 
 if (firebaseCredential != null && FirebaseApp.DefaultInstance == null)
@@ -56,9 +56,7 @@ if (firebaseCredential != null && FirebaseApp.DefaultInstance == null)
     });
 }
 
-// Add interface to use (có interface nào thì thêm đó)
-
-//REpositories
+//repositories
 builder.Services.AddScoped<IBookingRecoveryRepository, BookingRecoveryRepository>();
 builder.Services.AddScoped<IBookingRepository, BookingRepository>();
 builder.Services.AddScoped<IBookingServiceRepository, BookingServiceRepository>();
@@ -75,31 +73,29 @@ builder.Services.AddScoped<ISportCenterRepository, SportCenterRepository>();
 builder.Services.AddScoped<ITimeSlotRepository, TimeSlotRepository>();
 builder.Services.AddScoped<IUserRepository, UserRepository>();
 builder.Services.AddScoped<IRoleRepository, RoleRepository>();
+builder.Services.AddScoped<IUnitOfWork, UnitOfWork>();
 
-//Services
+//services
 builder.Services.AddScoped<INotificationService, NotificationService>();
 builder.Services.AddScoped<IFavoriteService, FavoriteService>();
 builder.Services.AddScoped<IBookingSlotService, BookingSlotService>();
+builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IAvailabilityService, AvailabilityService>();
-// ADDED: Registers the temporary slot-hold service.
 builder.Services.AddScoped<IHoldSlotService, HoldSlotService>();
 builder.Services.AddScoped<IPricingService, PricingService>();
 builder.Services.AddScoped<IBookingExtraService, BookingExtraService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGoogleTokenValidator, FirebaseTokenValidator>();
 builder.Services.AddScoped<IUserService, UserService>();
-builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
-builder.Services.Configure<RefundPolicyOptions>(
-    builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
+builder.Services.Configure<RefundPolicyOptions>(builder.Configuration.GetSection(RefundPolicyOptions.SectionName));
 builder.Services.AddScoped<IPaymentService, PaymentService>();
-builder.Services.Configure<PaymentOptions>(
-    builder.Configuration.GetSection(PaymentOptions.SectionName));
+builder.Services.Configure<PaymentOptions>(builder.Configuration.GetSection(PaymentOptions.SectionName));
 
-// ADDED: Registers the singleton mock transaction store and adapter; the mock page is discovered by existing MapControllers.
 builder.Services.AddHttpClient();
 builder.Services.AddSingleton<InMemoryGatewayTransactionStore>();
 builder.Services.AddSingleton<MockVnPayGateway>();
+
 if (useMockPaymentGateway)
 {
     builder.Services.AddSingleton<IPaymentGateway>(services => services.GetRequiredService<MockVnPayGateway>());
@@ -110,20 +106,28 @@ else
 }
 
 builder.Services.AddScoped<ISportCenterService, SportCenterService>();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<IAdminUnitService, AdminUnitService>();
 builder.Services.AddScoped<IFieldService, FieldService>();
-builder.Services.AddScoped<IRecoveryService, RecoveryService>();
+builder.Services.AddScoped<IRecoveryOptionService, RecoveryOptionService>();
+builder.Services.AddScoped<IBookingRecoveryService, BookingRecoveryService>();
+builder.Services.AddScoped<IRecoveryClosureService, RecoveryClosureService>();
+builder.Services.AddScoped<IReviewService, ReviewService>();
+builder.Services.AddScoped<IServiceCatalogService, ServiceCatalogService>();
+builder.Services.AddScoped<ITimeSlotService, TimeSlotService>();
 
-// Email configuration
-builder.Services.Configure<EmailOptions>(
-    builder.Configuration.GetSection("Email"));
-// ADDED: Binds the configured slot-hold duration.
-builder.Services.Configure<HoldSlotOptions>(
-    builder.Configuration.GetSection("HoldSlot"));
-// ADDED: Binds the VNPay-shaped mock and future sandbox settings from PaymentGateway.
-builder.Services.Configure<VnPayOptions>(
-    builder.Configuration.GetSection("PaymentGateway"));
-builder.Services.Configure<SportManagement.Services.BackgroundJobs.BackgroundJobsOptions>(
-    builder.Configuration.GetSection(SportManagement.Services.BackgroundJobs.BackgroundJobsOptions.SectionName));
+// upload Images
+builder.Services.Configure<FileStorageOptions>(builder.Configuration.GetSection(FileStorageOptions.SectionName));
+builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
+
+// email configuration
+builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection("Email"));
+// slot-hold duration.
+builder.Services.Configure<HoldSlotOptions>(builder.Configuration.GetSection("HoldSlot"));
+builder.Services.Configure<RecoverySettings>(builder.Configuration.GetSection(RecoverySettings.SectionName));
+// vnpay-shaped mock 
+builder.Services.Configure<VnPayOptions>(builder.Configuration.GetSection("PaymentGateway"));
+builder.Services.Configure<SportManagement.Services.BackgroundJobs.BackgroundJobsOptions>(builder.Configuration.GetSection(SportManagement.Services.BackgroundJobs.BackgroundJobsOptions.SectionName));
 builder.Services.AddHostedService<SportManagement.Services.BackgroundJobs.BackgroundJobsService>();
 
 if (!string.IsNullOrWhiteSpace(builder.Configuration["Email:Host"]))
@@ -139,18 +143,28 @@ else
     throw new InvalidOperationException("Email:Host must be configured outside Development.");
 }
 
-// SignalR
+// signalR
 builder.Services.AddSignalR();
-// Add services to the container.
+var corsOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() is { Length: > 0 } configuredOrigins ? configuredOrigins : new[] { "http://localhost:5173" };
+builder.Services.AddCors(options => options.AddPolicy("Frontend", policy => policy
+    .WithOrigins(corsOrigins)
+    .AllowAnyHeader()
+    .AllowAnyMethod()
+    .AllowCredentials()));
+
+// add services to the container.
 builder.Services.AddControllers();
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+// turns service exceptions into status code (404, 400, 403, 409...).
+builder.Services.AddProblemDetails();
+builder.Services.AddExceptionHandler<GlobalExceptionHandler>();
+
 builder.Services.AddEndpointsApiExplorer();
 //builder.Services.AddSwaggerGen();
 builder.Services.AddSwaggerGen(c =>
 {
     c.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme
     {
-        Description = "Nhập JWT token vào đây (dạng: Bearer {token})",
+        Description = "AccessToken from /api/auth/login.",
         Name = "Authorization",
         In = ParameterLocation.Header,
         Type = SecuritySchemeType.Http,
@@ -172,9 +186,8 @@ builder.Services.AddSwaggerGen(c =>
         }
     });
 });
-// Thêm Authentication & JWT
-var key = builder.Configuration["Jwt:Key"]
-    ?? throw new InvalidOperationException("Jwt:Key is not configured.");
+// authentication & JWT
+var key = builder.Configuration["Jwt:Key"] ?? throw new InvalidOperationException("Jwt:Key is not configured.");
 builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
 .AddJwtBearer(options =>
 {
@@ -182,7 +195,7 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
     {
         ValidateIssuer = true,
         ValidateAudience = true,
-        //Nếu hay bị lỗi 401 thì có thể chuyển ValidateIssuer và ValidateAudience thành false
+        //nếu hay bị lỗi 401 thì có thể chuyển ValidateIssuer và ValidateAudience thành false
         ValidateLifetime = true,
         ValidateIssuerSigningKey = true,
         ValidIssuer = builder.Configuration["Jwt:Issuer"],
@@ -230,24 +243,27 @@ builder.Services.AddAuthorization();
 var app = builder.Build();
 if (!useMockPaymentGateway)
     app.Logger.LogWarning("No production payment gateway is configured; payments are unavailable in this environment.");
-// Test Connecton
-using (var scope = app.Services.CreateScope())
-{
-    var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
 
-    bool connected = await db.Database.CanConnectAsync();
-
-    Console.WriteLine(connected
-        ? "DATABASE CONNECTED SUCCESSFULLY!"
-        : "DATABASE CONNECTION FAILED!");
-}
-// Configure the HTTP request pipeline.
+app.UseExceptionHandler();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
 }
 app.UseHttpsRedirection();
+
+// uploaded files at FileStorage:RequestPath (default /uploads).
+var fileStorageOptions = app.Configuration.GetSection(FileStorageOptions.SectionName).Get<FileStorageOptions>() ?? new FileStorageOptions();
+var uploadsRoot = fileStorageOptions.ResolveRoot(app.Environment.ContentRootPath);
+Directory.CreateDirectory(uploadsRoot);
+app.UseStaticFiles(new StaticFileOptions
+{
+    FileProvider = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(uploadsRoot),
+    RequestPath = fileStorageOptions.NormalizedRequestPath,
+    OnPrepareResponse = ctx => ctx.Context.Response.Headers["X-Content-Type-Options"] = "nosniff"
+});
+
+app.UseCors("Frontend");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();

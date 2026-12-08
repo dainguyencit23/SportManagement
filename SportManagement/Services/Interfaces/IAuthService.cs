@@ -1,5 +1,4 @@
 ﻿using SportManagement.DTOs.Authentication;
-
 namespace SportManagement.Services.Interfaces
 {
     public interface IAuthService

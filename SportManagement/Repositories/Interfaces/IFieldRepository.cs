@@ -1,7 +1,13 @@
 using SportManagement.Models;
-
 namespace SportManagement.Repositories.Interfaces
 {
+    public enum RecoverySearchArea
+    {
+        SameCenter = 0,
+        SameWard = 1,
+        SameProvince = 2
+    }
+
     public interface IFieldRepository
     {
         Task<Fields?> GetByIdAsync(Guid id);
@@ -15,7 +21,6 @@ namespace SportManagement.Repositories.Interfaces
         Task AddAsync(Fields field);
         Task UpdateAsync(Fields field);
         Task DeleteAsync(Guid id);
-
-        Task<List<Fields>> GetRecoveryCandidatesAsync(string fieldType, DateOnly bookingDate, List<Guid> slotIds, Guid excludeFieldId, DateTime utcNow);
+        Task<List<Fields>> GetRecoveryCandidatesAsync(string fieldType, DateOnly bookingDate, List<Guid> slotIds, Guid excludeFieldId, DateTime utcNow, RecoverySearchArea area, Guid originSportCenterId, string? originWardCode, string? originProvinceCode);
     }
 }

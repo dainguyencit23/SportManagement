@@ -363,3 +363,5 @@ MigrationBackup/
 FodyWeavers.xsdSportCenterManagement.bak
 SportCenterManagement.bak
 SportManagement/*-firebase-adminsdk-*.json
+# User-uploaded images (LocalFileStorage)
+SportManagement/wwwroot/uploads/

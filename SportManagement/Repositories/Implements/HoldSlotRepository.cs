@@ -23,9 +23,6 @@ namespace SportManagement.Repositories.Implements
                     .ThenInclude(d => d.TimeSlot)
                 .FirstOrDefaultAsync(h => h.Id == id);
         }
-
-        // ADDED: Loads hold details without tracking for read-only service operations.
-        /// <summary>Gets a hold and its slot details without tracking.</summary>
         public async Task<HoldSlot?> GetByIdNoTrackingAsync(Guid id)
         {
             return await _context.HoldSlots
@@ -69,13 +66,20 @@ namespace SportManagement.Repositories.Implements
 
         public async Task<bool> HasActiveHoldAsync(Guid fieldId, Guid timeSlotId, DateOnly bookingDate, DateTime currentTime)
         {
-            return await _context.HoldSlotDetails
-                .AnyAsync(d => d.TimeSlotId == timeSlotId
-                    && d.HoldSlot != null
-                    && d.HoldSlot.FieldId == fieldId
-                    && d.HoldSlot.BookingDate == bookingDate
-                    && d.HoldSlot.Status == HoldSlotStatus.Active
-                    && d.HoldSlot.ExpiresAt > currentTime);
+            return await _context.HoldSlotDetails.AnyAsync(d => d.TimeSlotId == timeSlotId && d.HoldSlot != null && d.HoldSlot.FieldId == fieldId && d.HoldSlot.BookingDate == bookingDate && d.HoldSlot.Status == HoldSlotStatus.Active && d.HoldSlot.ExpiresAt > currentTime);
+        }
+
+        public async Task<Dictionary<Guid, HashSet<Guid>>> GetActiveHeldSlotIdsByFieldsAsync(IReadOnlyCollection<Guid> fieldIds, DateOnly bookingDate, DateTime currentTime)
+        {
+            ArgumentNullException.ThrowIfNull(fieldIds);
+            var fields = fieldIds.Distinct().ToArray();
+            if (fields.Length == 0)
+                return new Dictionary<Guid, HashSet<Guid>>();
+            var held = await _context.HoldSlotDetails
+                .Where(detail => detail.HoldSlot != null && fields.Contains(detail.HoldSlot.FieldId) && detail.HoldSlot.BookingDate == bookingDate && detail.HoldSlot.Status == HoldSlotStatus.Active && detail.HoldSlot.ExpiresAt > currentTime)
+                .Select(detail => new { detail.HoldSlot!.FieldId, detail.TimeSlotId })
+                .ToListAsync();
+            return held.GroupBy(slot => slot.FieldId).ToDictionary(group => group.Key, group => group.Select(slot => slot.TimeSlotId).ToHashSet());
         }
 
         public async Task AddAsync(HoldSlot holdSlot)

@@ -3,15 +3,13 @@ using MailKit.Security;
 using Microsoft.Extensions.Options;
 using MimeKit;
 using SportManagement.Services.Interfaces;
-
 namespace SportManagement.Services.Implements
 {
     public class SmtpEmailSender : IEmailSender
     {
         private readonly EmailOptions _options;
         private readonly ILogger<SmtpEmailSender> _logger;
-
-        public SmtpEmailSender(IOptions<EmailOptions> options, ILogger<SmtpEmailSender> logger)
+                public SmtpEmailSender(IOptions<EmailOptions> options, ILogger<SmtpEmailSender> logger)
         {
             _options = options.Value;
             _logger = logger;

@@ -5,7 +5,6 @@ using SportManagement.DTOs.BookingSlots.Responses;
 using SportManagement.Models;
 using SportManagement.Repositories.Interfaces;
 using SportManagement.Services.Interfaces;
-
 namespace SportManagement.Services.Implements
 {
     public class BookingSlotService : IBookingSlotService
@@ -13,23 +12,16 @@ namespace SportManagement.Services.Implements
         private static readonly BookingStatus[] OccupyingStatuses =
         {
             BookingStatus.Pending,
-            BookingStatus.Confirmed
+            BookingStatus.Confirmed,
+            BookingStatus.RecoveryRequired
         };
-
         private const string SavepointName = "BookingSlotService";
-
         private readonly IBookingSlotRepository _bookingSlotRepo;
         private readonly IBookingRepository _bookingRepo;
         private readonly ITimeSlotRepository _timeSlotRepo;
         private readonly AppDbContext _context;
         private readonly ILogger<BookingSlotService> _logger;
-
-        public BookingSlotService(
-            IBookingSlotRepository bookingSlotRepo,
-            IBookingRepository bookingRepo,
-            ITimeSlotRepository timeSlotRepo,
-            AppDbContext context,
-            ILogger<BookingSlotService> logger)
+        public BookingSlotService(IBookingSlotRepository bookingSlotRepo, IBookingRepository bookingRepo, ITimeSlotRepository timeSlotRepo, AppDbContext context, ILogger<BookingSlotService> logger)
         {
             _bookingSlotRepo = bookingSlotRepo;
             _bookingRepo = bookingRepo;
@@ -53,39 +45,27 @@ namespace SportManagement.Services.Implements
 
         public Task<IEnumerable<Guid>> GetBookedSlotIdsAsync(Guid fieldId, DateTime bookingDate)
         {
-            return _bookingSlotRepo.GetBookedSlotIdsAsync(
-                fieldId,
-                DateOnly.FromDateTime(bookingDate),
-                OccupyingStatuses);
+            return _bookingSlotRepo.GetBookedSlotIdsAsync(fieldId, DateOnly.FromDateTime(bookingDate), OccupyingStatuses);
         }
 
         public async Task AddSlotsAsync(Guid bookingId, IEnumerable<Guid> slotIds)
         {
             ArgumentNullException.ThrowIfNull(slotIds);
-
             if (bookingId == Guid.Empty)
-                throw new KeyNotFoundException("Booking not found.");
-
+                throw new KeyNotFoundException("Booking not found");
             var requestedSlotIds = slotIds.ToList();
             if (requestedSlotIds.Count == 0)
-                throw new ArgumentException("At least one slot must be provided.", nameof(slotIds));
-
+                throw new ArgumentException("At least one slot must be provided", nameof(slotIds));
             if (requestedSlotIds.Distinct().Count() != requestedSlotIds.Count)
-                throw new ArgumentException("Slot IDs must not contain duplicates.", nameof(slotIds));
-
+                throw new ArgumentException("Slot IDs must not contain duplicates", nameof(slotIds));
             if (requestedSlotIds.Any(slotId => slotId == Guid.Empty))
-                throw new KeyNotFoundException($"Time slots not found: {FormatSlotIds(requestedSlotIds.Where(slotId => slotId == Guid.Empty))}.");
-
+                throw new KeyNotFoundException($"Time slots not found: {FormatSlotIds(requestedSlotIds.Where(slotId => slotId == Guid.Empty))}");
             await ExecuteInTransactionAsync(async () =>
             {
-                var booking = await _bookingRepo.GetByIdWithBookingSlotsNoTrackingAsync(bookingId)
-                    ?? throw new KeyNotFoundException("Booking not found.");
-
+                var booking = await _bookingRepo.GetByIdWithBookingSlotsNoTrackingAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
                 EnsurePendingBooking(booking);
-
                 if (!booking.BookingDate.HasValue)
-                    throw new InvalidOperationException("The booking must have a booking date before slots can be added.");
-
+                    throw new InvalidOperationException("Booking must have a booking date before slots can be added");
                 var existingSlotIds = booking.BookingSlots
                     .Select(bookingSlot => bookingSlot.SlotId)
                     .ToHashSet();
@@ -93,36 +73,26 @@ namespace SportManagement.Services.Implements
                     .Where(existingSlotIds.Contains)
                     .ToList();
                 if (alreadyInBooking.Count > 0)
-                    throw new InvalidOperationException(
-                        $"These slots already belong to the booking: {FormatSlotIds(alreadyInBooking)}.");
-
+                    throw new InvalidOperationException($"These slots already belong to the booking: {FormatSlotIds(alreadyInBooking)}");
                 var existingTimeSlots = await _timeSlotRepo.GetByIdsAsync(requestedSlotIds);
                 var foundSlotIds = existingTimeSlots.Select(slot => slot.Id).ToHashSet();
                 var missingSlotIds = requestedSlotIds
                     .Where(slotId => !foundSlotIds.Contains(slotId))
                     .ToList();
                 if (missingSlotIds.Count > 0)
-                    throw new KeyNotFoundException($"Time slots not found: {FormatSlotIds(missingSlotIds)}.");
-
-                var occupiedSlotIds = await _bookingSlotRepo.GetBookedSlotIdsAsync(
-                    booking.FieldId,
-                    booking.BookingDate.Value,
-                    OccupyingStatuses,
-                    booking.Id);
+                    throw new KeyNotFoundException($"Time slots not found: {FormatSlotIds(missingSlotIds)}");
+                var occupiedSlotIds = await _bookingSlotRepo.GetBookedSlotIdsAsync(booking.FieldId, booking.BookingDate.Value, OccupyingStatuses, booking.Id);
                 var occupiedSlotIdSet = occupiedSlotIds.ToHashSet();
                 var conflicts = requestedSlotIds
                     .Where(occupiedSlotIdSet.Contains)
                     .ToList();
                 if (conflicts.Count > 0)
-                    throw new InvalidOperationException(
-                        $"These slots are already occupied for the booking's field and date: {FormatSlotIds(conflicts)}.");
-
+                    throw new InvalidOperationException($"These slots are already occupied for the booking's field and date: {FormatSlotIds(conflicts)}");
                 var bookingSlotsToAdd = requestedSlotIds.Select(slotId => new BookingSlots
                 {
                     BookingId = booking.Id,
                     SlotId = slotId
                 }).ToList();
-
                 try
                 {
                     await _bookingSlotRepo.AddRangeAsync(bookingSlotsToAdd);
@@ -134,7 +104,6 @@ namespace SportManagement.Services.Implements
                         booking.BookingSlots.Remove(bookingSlot);
                         _context.Entry(bookingSlot).State = EntityState.Detached;
                     }
-
                     throw;
                 }
             });
@@ -143,25 +112,17 @@ namespace SportManagement.Services.Implements
         public async Task RemoveSlotAsync(Guid bookingId, Guid slotId)
         {
             if (bookingId == Guid.Empty)
-                throw new KeyNotFoundException("Booking not found.");
-
+                throw new KeyNotFoundException("Booking not found");
             if (slotId == Guid.Empty)
-                throw new KeyNotFoundException("The slot is not part of this booking.");
-
+                throw new KeyNotFoundException("Slot is not part of this booking");
             await ExecuteInTransactionAsync(async () =>
             {
-                var booking = await _bookingRepo.GetByIdWithBookingSlotsNoTrackingAsync(bookingId)
-                    ?? throw new KeyNotFoundException("Booking not found.");
-
+                var booking = await _bookingRepo.GetByIdWithBookingSlotsNoTrackingAsync(bookingId) ?? throw new KeyNotFoundException("Booking not found");
                 EnsurePendingBooking(booking);
-
                 var bookingSlot = booking.BookingSlots
-                    .FirstOrDefault(existingSlot => existingSlot.SlotId == slotId)
-                    ?? throw new KeyNotFoundException("The slot is not part of this booking.");
-
+                    .FirstOrDefault(existingSlot => existingSlot.SlotId == slotId) ?? throw new KeyNotFoundException("Slot is not part of this booking");
                 if (booking.BookingSlots.Count <= 1)
-                    throw new InvalidOperationException("A booking must retain at least one slot.");
-
+                    throw new InvalidOperationException("Booking must retain at least one slot");
                 await _bookingSlotRepo.DeleteAsync(bookingSlot.Id);
             });
         }
@@ -171,14 +132,11 @@ namespace SportManagement.Services.Implements
             var currentTransaction = _context.Database.CurrentTransaction;
             if (currentTransaction != null)
             {
-                // ADDED: Require Serializable isolation before savepoints or booking-slot queries.
                 if (currentTransaction.GetDbTransaction().IsolationLevel != System.Data.IsolationLevel.Serializable)
-                    throw new InvalidOperationException("AddSlotsAsync and RemoveSlotAsync require a Serializable transaction.");
-
+                    throw new InvalidOperationException("AddSlotsAsync and RemoveSlotAsync require a Serializable transaction");
                 var supportsSavepoints = currentTransaction.SupportsSavepoints;
                 if (supportsSavepoints)
                     await currentTransaction.CreateSavepointAsync(SavepointName);
-
                 try
                 {
                     await operation();
@@ -196,15 +154,12 @@ namespace SportManagement.Services.Implements
                     }
                     catch (Exception rollbackException)
                     {
-                        _logger.LogError(rollbackException, "Rollback failed while handling a booking-slot operation failure.");
+                        _logger.LogError(rollbackException, "Rollback failed while handling a booking-slot operation failure");
                     }
-
                     throw;
                 }
-
                 return;
             }
-
             var executionStrategy = _context.Database.CreateExecutionStrategy();
             await executionStrategy.ExecuteAsync(async () =>
             {
@@ -222,9 +177,8 @@ namespace SportManagement.Services.Implements
                     }
                     catch (Exception rollbackException)
                     {
-                        _logger.LogError(rollbackException, "Rollback failed while handling a booking-slot operation failure.");
+                        _logger.LogError(rollbackException, "Rollback failed while handling a booking-slot operation failure");
                     }
-
                     throw;
                 }
             });
@@ -233,7 +187,7 @@ namespace SportManagement.Services.Implements
         private static void EnsurePendingBooking(Bookings booking)
         {
             if (booking.Status != BookingStatus.Pending)
-                throw new InvalidOperationException("Slots can only be added to or removed from Pending bookings.");
+                throw new InvalidOperationException("Slots can only be added to or removed from pending bookings");
         }
 
         private static string FormatSlotIds(IEnumerable<Guid> slotIds)

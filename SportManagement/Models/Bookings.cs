@@ -11,7 +11,6 @@ namespace SportManagement.Models
         Completed = 4,
         Cancelled = 5,
         Expired = 6,
-        // TEAM-DECISION: D42 BookingStatus.NoShow = 7 added; no-show only changes the status and creates no refund (D34); any refund related to no-show belongs to RecoveryService later.
         NoShow = 7
     }
     public class Bookings
@@ -33,6 +32,8 @@ namespace SportManagement.Models
         public string? CheckInCode { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? CancelledAt { get; set; }
+        public bool PaidAtVenue { get; set; }
+        public DateTime? CheckedInAt { get; set; }
         public string? CancellationReason { get; set; }
         public virtual ICollection<BookingSlots> BookingSlots { get; set; } = new List<BookingSlots>();
         public virtual ICollection<BookingServices> BookingServices { get; set; } = new List<BookingServices>();

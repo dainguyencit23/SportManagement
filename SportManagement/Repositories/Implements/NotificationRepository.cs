@@ -21,15 +21,20 @@ namespace SportManagement.Repositories.Implements
                 .FirstOrDefaultAsync(notification => notification.Id == id);
         }
 
-        public async Task<(IEnumerable<Notifications> Items, int TotalCount, int UnreadCount)> GetByUserIdAsync(
-            Guid userId,
-            int pageNumber,
-            int pageSize)
+        public Task<Notifications?> GetLatestByRecoveryAndTypeAsync(Guid recoveryId, int type)
+        {
+            return _context.Notifications
+                .AsNoTracking()
+                .Where(notification => notification.RecoveryId == recoveryId && notification.Type == type)
+                .OrderByDescending(notification => notification.CreatedAt)
+                .FirstOrDefaultAsync();
+        }
+
+        public async Task<(IEnumerable<Notifications> Items, int TotalCount, int UnreadCount)> GetByUserIdAsync(Guid userId, int pageNumber, int pageSize)
         {
             var query = _context.Notifications
                 .Where(notification => notification.UserId == userId)
                 .AsNoTracking();
-
             var totalCount = await query.CountAsync();
             var unreadCount = await query.CountAsync(notification => notification.IsRead != true);
             var items = await query
@@ -38,16 +43,13 @@ namespace SportManagement.Repositories.Implements
                 .Skip((pageNumber - 1) * pageSize)
                 .Take(pageSize)
                 .ToListAsync();
-
             return (items, totalCount, unreadCount);
         }
 
         public async Task<int> GetUnreadCountAsync(Guid userId)
         {
             return await _context.Notifications
-                .CountAsync(notification =>
-                    notification.UserId == userId &&
-                    notification.IsRead != true);
+                .CountAsync(notification => notification.UserId == userId && notification.IsRead != true);
         }
 
         public async Task AddAsync(Notifications notification)
@@ -65,10 +67,7 @@ namespace SportManagement.Repositories.Implements
         public async Task<bool> MarkAsReadAsync(Guid notificationId, Guid userId)
         {
             var notification = await _context.Notifications
-                .FirstOrDefaultAsync(item =>
-                    item.Id == notificationId &&
-                    item.UserId == userId);
-
+                .FirstOrDefaultAsync(item => item.Id == notificationId && item.UserId == userId);
             if (notification == null)
                 return false;
             if (notification.IsRead != true)
@@ -76,23 +75,18 @@ namespace SportManagement.Repositories.Implements
                 notification.IsRead = true;
                 await _context.SaveChangesAsync();
             }
-
             return true;
         }
 
         public async Task<int> MarkAllAsReadAsync(Guid userId)
         {
             var notifications = await _context.Notifications
-                .Where(notification =>
-                    notification.UserId == userId &&
-                    notification.IsRead != true)
+                .Where(notification => notification.UserId == userId && notification.IsRead != true)
                 .ToListAsync();
-
             foreach (var notification in notifications)
                 notification.IsRead = true;
             if (notifications.Count > 0)
                 await _context.SaveChangesAsync();
-
             return notifications.Count;
         }
     }

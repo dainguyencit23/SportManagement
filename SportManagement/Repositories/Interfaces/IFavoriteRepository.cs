@@ -1,5 +1,4 @@
 using SportManagement.Models;
-
 namespace SportManagement.Repositories.Interfaces
 {
     public interface IFavoriteRepository
@@ -13,13 +12,6 @@ namespace SportManagement.Repositories.Interfaces
         Task DeleteAsync(FavoriteSportCenters favorite);
     }
 
-    // Projection type returned by the repository (NOT a database entity, no DbSet needed)
-    public record FavoriteListItem(
-        FavoriteSportCenters Favorite,
-        SportCenters SportCenter,
-        string? ImageUrl,
-        double? AverageRating,
-        int ReviewCount,
-        decimal? MinPricePerSlot);
+    public record FavoriteListItem(FavoriteSportCenters Favorite, SportCenters SportCenter, string? ImageUrl, double? AverageRating, int ReviewCount, decimal? MinPricePerSlot);
 }
 

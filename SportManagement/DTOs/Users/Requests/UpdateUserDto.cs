@@ -4,7 +4,8 @@ namespace SportManagement.DTOs.Users
 {
     public class UpdateUserDto
     {
-        public string Name { get; set; }
+        [Required]
+        public string Name { get; set; } = string.Empty;
         public string? PhoneNumber { get; set; }
         public string? AvatarUrl { get; set; }
 

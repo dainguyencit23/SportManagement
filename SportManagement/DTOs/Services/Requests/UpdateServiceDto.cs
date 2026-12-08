@@ -10,5 +10,6 @@ namespace SportManagement.DTOs.Services
         public decimal Price { get; set; } = 0m;
         public string? Type { get; set; }
         public string? Description { get; set; }
+        public List<Guid>? FieldIds { get; set; }
     }
 }
