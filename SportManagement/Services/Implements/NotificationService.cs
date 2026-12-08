@@ -166,9 +166,14 @@ namespace SportManagement.Services.Implements
             await NotifyBookingAsync(bookingId, NotificationTypes.BookingConfirmed, "Booking confirmed", message);
         }
 
-        public Task NotifyBookingCompletedAsync(Guid bookingId)
+        public async Task NotifyBookingCompletedAsync(Guid bookingId)
         {
-            return NotifyBookingAsync(bookingId, NotificationTypes.BookingCompleted, "Booking completed", "Your booking has been completed");
+            ValidateId(bookingId, nameof(bookingId), "BookingId");
+            var booking = await _bookingRepository.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException($"Booking '{bookingId}' was not found");
+            var message = booking.PaidAtVenue
+                ? "Your booking has been completed. This booking is paid at the venue; if you have not paid yet, please settle it at the sport center counter"
+                : "Your booking has been completed";
+            await NotifyBookingAsync(bookingId, NotificationTypes.BookingCompleted, "Booking completed", message);
         }
 
         public Task NotifyBookingCancelledAsync(Guid bookingId, decimal? refundAmount = null)
@@ -214,9 +219,14 @@ namespace SportManagement.Services.Implements
             });
         }
 
-        public Task NotifyBookingNoShowAsync(Guid bookingId)
+        public async Task NotifyBookingNoShowAsync(Guid bookingId)
         {
-            return NotifyBookingAsync(bookingId, NotificationTypes.BookingNoShow, "Booking no-show", "Your booking has been marked as a no-show");
+            ValidateId(bookingId, nameof(bookingId), "BookingId");
+            var booking = await _bookingRepository.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException($"Booking '{bookingId}' was not found");
+            var message = booking.PaidAtVenue
+                ? "Your booking has been marked as a no-show. This booking was to be paid at the venue, so nothing was charged online. Please contact the sport center if you think this is a mistake"
+                : "Your booking has been marked as a no-show";
+            await NotifyBookingAsync(bookingId, NotificationTypes.BookingNoShow, "Booking no-show", message);
         }
 
         private async Task NotifyBookingAsync(Guid bookingId, NotificationTypes type, string title, string message, decimal? refundAmount = null, bool includeRefund = false)

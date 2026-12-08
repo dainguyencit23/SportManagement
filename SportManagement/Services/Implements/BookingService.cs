@@ -237,6 +237,12 @@ namespace SportManagement.Services.Implements
             CancelledBecauseUnavailable
         }
 
+        // Quy ước check-in khi hoàn thành booking:
+        // - Không bắt buộc check-in mới được hoàn thành, vì mã check-in chỉ có trên máy khách;
+        //   nhân viên quên quét mã thì sau trận không lấy được mã nữa.
+        // - Completed + CheckedInAt có giá trị: khách đã đến, xác minh bằng mã.
+        // - Completed + CheckedInAt = null: chủ sân tự xác nhận khách đã chơi (không quét mã).
+        // - Không tự điền CheckedInAt ở đây, để giữ đúng ý nghĩa "đã quét mã".
         public async Task<BookingDetailDto> CompleteAsync(Guid bookingId, Guid ownerId)
         {
             ValidateId(bookingId, nameof(bookingId));
