@@ -11,6 +11,8 @@ namespace SportManagement.DTOs.Bookings.Responses
         public decimal TotalPrice { get; set; }
         public BookingStatus Status { get; set; }
         public string? CheckInCode { get; set; }
+        public bool PaidAtVenue { get; set; }
+        public DateTime? CheckedInAt { get; set; }
         public DateTime CreatedAt { get; set; }
         public DateTime? CancelledAt { get; set; }
         public string? CancellationReason { get; set; }

@@ -208,6 +208,11 @@ namespace SportManagement.Repositories.Implements
             }
             return rows > 0;
         }
+        public async Task<bool> HasUnfinishedActivityByUserAsync(Guid userId)
+        {
+            var openRecovery = new[] { BookingRecoveryStatus.Pending, BookingRecoveryStatus.OptionsAvailable, BookingRecoveryStatus.AwaitingUserConfirmation };
+            return await _context.Bookings.AnyAsync(b => b.UserId == userId && b.Status == BookingStatus.Pending) || await _context.Payments.AnyAsync(p => p.Booking!.UserId == userId && p.Status == PaymentStatus.Pending) || await _context.BookingRecoveries.AnyAsync(r => r.Booking!.UserId == userId && openRecovery.Contains(r.Status));
+        }
 
         private static void ValidatePagination(int pageNumber, int pageSize)
         {

@@ -158,9 +158,12 @@ namespace SportManagement.Services.Implements
             return NotifyBookingAsync(bookingId, NotificationTypes.BookingCreated, "Booking created", "Your booking has been created successfully");
         }
 
-        public Task NotifyBookingConfirmedAsync(Guid bookingId)
+        public async Task NotifyBookingConfirmedAsync(Guid bookingId)
         {
-            return NotifyBookingAsync(bookingId, NotificationTypes.BookingConfirmed, "Booking confirmed", "Your booking has been confirmed");
+            ValidateId(bookingId, nameof(bookingId), "BookingId");
+            var booking = await _bookingRepository.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException($"Booking '{bookingId}' was not found");
+            var message = booking.PaidAtVenue ? "Your booking has been confirmed by the sport center. Please pay at the venue" : "Your booking has been confirmed";
+            await NotifyBookingAsync(bookingId, NotificationTypes.BookingConfirmed, "Booking confirmed", message);
         }
 
         public Task NotifyBookingCompletedAsync(Guid bookingId)
@@ -170,7 +173,7 @@ namespace SportManagement.Services.Implements
 
         public Task NotifyBookingCancelledAsync(Guid bookingId, decimal? refundAmount = null)
         {
-            return NotifyBookingAsync(bookingId, NotificationTypes.BookingCancelled, "Booking cancelled", "Your booking has been cancelled" + BuildRefundSentence(refundAmount));
+            return NotifyBookingAsync(bookingId, NotificationTypes.BookingCancelled, "Booking cancelled", "Your booking has been cancelled", refundAmount, includeRefund: true);
         }
 
         public async Task NotifyBookingsCancelledBySuspensionAsync(IEnumerable<Guid> bookingIds, IReadOnlyDictionary<Guid, decimal>? refundAmounts = null)
@@ -183,7 +186,7 @@ namespace SportManagement.Services.Implements
                 try
                 {
                     decimal? refundAmount = refundAmounts != null && refundAmounts.TryGetValue(bookingId, out var amount) ? amount : null;
-                    await NotifyBookingAsync(bookingId, NotificationTypes.BookingsCancelledBySuspension, "Booking cancelled due to sport center suspension", "Your booking has been cancelled due to the suspension of the sport center" + BuildRefundSentence(refundAmount));
+                    await NotifyBookingAsync(bookingId, NotificationTypes.BookingsCancelledBySuspension, "Booking cancelled due to sport center suspension", "Your booking has been cancelled due to the suspension of the sport center", refundAmount, includeRefund: true);
                 }
                 catch (Exception ex)
                 {
@@ -200,14 +203,13 @@ namespace SportManagement.Services.Implements
             var owner = await _userRepository.GetByIdAsync(sportCenter.OwnerId) ?? throw new KeyNotFoundException($"Owner '{sportCenter.OwnerId}' was not found");
             var place = $"{booking.Field?.FieldName} ({sportCenter.CenterName}) on {booking.BookingDate:dd/MM/yyyy}";
             var approvalRequired = pendingRefundAmount > 0m;
+            var noRefundMessage = booking.PaidAtVenue ? $"Player cancelled the booking at {place}. This booking was paid at the venue; refund the player in cash according to the cancellation policy" : $"Player cancelled the booking at {place}. No refund is due";
             await CreateAsync(new CreateNotificationDto
             {
                 UserId = owner.Id,
                 BookingId = booking.Id,
                 Title = approvalRequired ? "Refund approval requested" : "Booking cancelled",
-                Message = approvalRequired
-                    ? $"Player cancelled the booking at {place}. Refund of {FormatMoney(pendingRefundAmount!.Value)} is waiting for your approval"
-                    : $"Player cancelled the booking at {place}. No refund is due",
+                Message = approvalRequired ? $"Player cancelled the booking at {place}. Refund of {FormatMoney(pendingRefundAmount!.Value)} is waiting for your approval" : noRefundMessage,
                 Type = approvalRequired ? NotificationTypes.RefundApprovalRequested : NotificationTypes.BookingCancelled
             });
         }
@@ -217,7 +219,7 @@ namespace SportManagement.Services.Implements
             return NotifyBookingAsync(bookingId, NotificationTypes.BookingNoShow, "Booking no-show", "Your booking has been marked as a no-show");
         }
 
-        private async Task NotifyBookingAsync(Guid bookingId, NotificationTypes type, string title, string message)
+        private async Task NotifyBookingAsync(Guid bookingId, NotificationTypes type, string title, string message, decimal? refundAmount = null, bool includeRefund = false)
         {
             ValidateId(bookingId, nameof(bookingId), "BookingId");
             var booking = await _bookingRepository.GetByIdAsync(bookingId) ?? throw new KeyNotFoundException($"Booking '{bookingId}' was not found");
@@ -226,7 +228,7 @@ namespace SportManagement.Services.Implements
                 UserId = booking.UserId,
                 BookingId = booking.Id,
                 Title = title,
-                Message = message,
+                Message = includeRefund ? message + BuildRefundSentence(booking, refundAmount) : message,
                 Type = type
             });
         }
@@ -293,15 +295,15 @@ namespace SportManagement.Services.Implements
 
         public Task NotifyRecoveryRejectedAsync(Guid recoveryId, decimal? refundAmount = null)
         {
-            return NotifyRecoveryAsync(recoveryId, NotificationTypes.RecoveryRejected, "Recovery rejected", "You rejected the replacement options, so your booking has been cancelled" + BuildRefundSentence(refundAmount));
+            return NotifyRecoveryAsync(recoveryId, NotificationTypes.RecoveryRejected, "Recovery rejected", "You rejected the replacement options, so your booking has been cancelled", refundAmount, includeRefund: true);
         }
 
         public Task NotifyRecoveryExpiredAsync(Guid recoveryId, decimal? refundAmount = null)
         {
-            return NotifyRecoveryAsync(recoveryId, NotificationTypes.RecoveryExpired, "Recovery expired", "No replacement option was selected before the booking start time, so your booking has been cancelled" + BuildRefundSentence(refundAmount));
+            return NotifyRecoveryAsync(recoveryId, NotificationTypes.RecoveryExpired, "Recovery expired", "No replacement option was selected before the booking start time, so your booking has been cancelled", refundAmount, includeRefund: true);
         }
 
-        private async Task NotifyRecoveryAsync(Guid recoveryId, NotificationTypes type, string title, string message)
+        private async Task NotifyRecoveryAsync(Guid recoveryId, NotificationTypes type, string title, string message, decimal? refundAmount = null, bool includeRefund = false)
         {
             ValidateId(recoveryId, nameof(recoveryId), "RecoveryId");
             var recovery = await _bookingRecoveryRepository.GetByIdAsync(recoveryId) ?? throw new KeyNotFoundException($"Recovery '{recoveryId}' was not found");
@@ -312,7 +314,7 @@ namespace SportManagement.Services.Implements
                 BookingId = booking.Id,
                 RecoveryId = recovery.Id,
                 Title = title,
-                Message = message,
+                Message = includeRefund ? message + BuildRefundSentence(booking, refundAmount) : message,
                 Type = type
             });
         }
@@ -368,11 +370,16 @@ namespace SportManagement.Services.Implements
             });
         }
 
-        private static string BuildRefundSentence(decimal? refundAmount)
+        private const string PaidAtVenueRefundSentence = " This booking was paid at the venue. Please contact the sport center to get your cash payment back according to the cancellation policy";
+
+        private static string BuildRefundSentence(Bookings booking, decimal? refundAmount)
         {
+            var onlineRefund = refundAmount > 0m ? $" A refund of {FormatMoney(refundAmount!.Value)} is being returned to your original payment method" : string.Empty;
+            if (booking.PaidAtVenue)
+                return onlineRefund + PaidAtVenueRefundSentence;
             if (refundAmount is null)
                 return string.Empty;
-            return refundAmount.Value > 0m ? $" A refund of {FormatMoney(refundAmount.Value)} is being returned to your original payment method" : " No refund applies to this booking";
+            return refundAmount.Value > 0m ? onlineRefund : " No refund applies to this booking";
         }
 
         private static string FormatMoney(decimal amount) => decimal.Floor(amount).ToString("#,0", CultureInfo.InvariantCulture) + " VND";

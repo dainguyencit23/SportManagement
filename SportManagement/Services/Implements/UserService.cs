@@ -21,14 +21,16 @@ namespace SportManagement.Services.Implements
         private readonly IBookingRepository _bookingRepo;
         private readonly IFileStorage _fileStorage;
         private readonly ILogger<UserService> _logger;
+        private readonly IEmailSender _emailSender;
 
-        public UserService(IUserRepository userRepo, INotificationService notificationService, IBookingRepository bookingRepo, IFileStorage fileStorage, ILogger<UserService> logger)
+        public UserService(IUserRepository userRepo, INotificationService notificationService, IBookingRepository bookingRepo, IFileStorage fileStorage, ILogger<UserService> logger, IEmailSender emailSender)
         {
             _userRepo = userRepo;
             _notificationService = notificationService;
             _bookingRepo = bookingRepo;
             _fileStorage = fileStorage;
             _logger = logger;
+            _emailSender = emailSender;
         }
 
         public async Task<UserResponseDto> UpdateAvatarAsync(Guid userId, IFormFile file)
@@ -179,7 +181,7 @@ namespace SportManagement.Services.Implements
             user.UpdatedAt = DateTime.UtcNow;
             await _userRepo.UpdateAsync(user);
             if (current == UserStatus.Pending)
-                await TryNotifyOwnerDecisionAsync(user.Id, status == UserStatus.Active, reason);
+                await TryNotifyOwnerDecisionAsync(user.Id, user.Email, status == UserStatus.Active, reason);
         }
 
         public async Task DeleteAsync(Guid adminId, Guid userId)
@@ -191,7 +193,9 @@ namespace SportManagement.Services.Implements
             if (HasRole(user, OwnerRole))
                 throw new InvalidOperationException("Owner accounts cannot be deleted. Lock the account instead");
             if (await _bookingRepo.HasUpcomingConfirmedBookingsByUserAsync(userId, DateTime.Now))
-                throw new InvalidOperationException("The user has upcoming confirmed bookings and cannot be deleted");
+                throw new InvalidOperationException("User has upcoming confirmed bookings and cannot be deleted");
+            if (await _bookingRepo.HasUnfinishedActivityByUserAsync(userId))
+                throw new InvalidOperationException("User has pending bookings, payments or recoveries and cannot be deleted");
             user.Status = UserStatus.Deleted;
             ClearRefreshToken(user);
             user.ResetCodeHash = null;
@@ -226,18 +230,31 @@ namespace SportManagement.Services.Implements
             return !await _userRepo.PhoneExistsAsync(PhoneRules.Normalize(value), excludeUserId);
         }
 
-        private async Task TryNotifyOwnerDecisionAsync(Guid userId, bool approved, string? reason)
+        private async Task TryNotifyOwnerDecisionAsync(Guid userId, string email, bool approved, string? reason)
         {
+            var reasonText = string.IsNullOrWhiteSpace(reason) ? "No reason was provided" : reason.Trim();
             try
             {
                 if (approved)
                     await _notificationService.NotifyOwnerApprovedAsync(userId);
                 else
-                    await _notificationService.NotifyOwnerRejectedAsync(userId, string.IsNullOrWhiteSpace(reason) ? "No reason was provided" : reason.Trim());
+                    await _notificationService.NotifyOwnerRejectedAsync(userId, reasonText);
             }
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Owner decision notification failed for user {UserId}", userId);
+            }
+
+            try
+            {
+                if (approved)
+                    await _emailSender.SendAsync(email, "Your owner account has been approved", "Your owner account has been approved. You can now sign in and manage your sport centers");
+                else
+                    await _emailSender.SendAsync(email, "Your owner account has been rejected", $"Your owner account registration has been rejected. Reason: {reasonText}");
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Owner decision email failed for user {UserId}", userId);
             }
         }
 

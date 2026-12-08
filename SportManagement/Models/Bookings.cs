@@ -32,6 +32,8 @@ namespace SportManagement.Models
         public string? CheckInCode { get; set; }
         public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
         public DateTime? CancelledAt { get; set; }
+        public bool PaidAtVenue { get; set; }
+        public DateTime? CheckedInAt { get; set; }
         public string? CancellationReason { get; set; }
         public virtual ICollection<BookingSlots> BookingSlots { get; set; } = new List<BookingSlots>();
         public virtual ICollection<BookingServices> BookingServices { get; set; } = new List<BookingServices>();

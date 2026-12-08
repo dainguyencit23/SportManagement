@@ -22,4 +22,5 @@ public interface IRefundService
     Task<CancellationRefundQuoteDto> GetCancellationRefundQuoteAsync(Guid bookingId);
     Task<IReadOnlyList<RefundDetailDto>> GetByBookingIdAsync(Guid bookingId, Guid requesterId);
     Task<PagedResultDto<RefundDetailDto>> GetByUserIdAsync(Guid userId, PaginationParams pagination);
+    Task<bool> CreateDuplicatePaymentRefundAsync(Guid paymentId);
 }

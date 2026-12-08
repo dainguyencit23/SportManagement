@@ -261,11 +261,13 @@ public sealed class PaymentService : IPaymentService
                 var anotherSucceededPayment = await _context.Payments.AnyAsync(item => item.BookingId == payment.BookingId && item.Id != payment.Id && item.RecoveryOptionId == null && item.Status == PaymentStatus.Succeeded);
                 if (payment.RecoveryOptionId == null && anotherSucceededPayment)
                 {
+                    payment.Status = PaymentStatus.Succeeded;
+                    payment.PaidAt = callback.PaidAtUtc.HasValue ? AsUtc(callback.PaidAtUtc.Value) : DateTime.UtcNow;
                     payment.GatewayTransactionNo = callback.GatewayTransactionNo;
                     payment.GatewayResponseCode = callback.ResponseCode;
                     await _context.SaveChangesAsync();
-                    _logger.LogError("Customer was charged for payment {PaymentId} on booking {BookingId} for amount {Amount}; gateway transaction {GatewayTransactionNo}, response code {ResponseCode}. Manual refund at the gateway is needed", payment.Id, payment.BookingId, callback.Amount, callback.GatewayTransactionNo, callback.ResponseCode);
-                    return new CallbackDecision(CallbackResult(PaymentCallbackOutcome.Error, payment.Id, currentStatus, payment.GatewayResponseCode, "Booking already has another successful payment"), false, false, false);
+                    _logger.LogWarning("Duplicate payment {PaymentId} on booking {BookingId}; it will be refunded automatically", payment.Id, payment.BookingId);
+                    return new CallbackDecision(CallbackResult(PaymentCallbackOutcome.Processed, payment.Id, PaymentStatus.Succeeded, callback.ResponseCode, "Duplicate payment received; a refund was requested"), false, false, false, RefundDuplicate: true);
                 }
                 payment.Status = PaymentStatus.Succeeded;
                 payment.PaidAt = callback.PaidAtUtc.HasValue ? AsUtc(callback.PaidAtUtc.Value) : DateTime.UtcNow;
@@ -279,7 +281,8 @@ public sealed class PaymentService : IPaymentService
             await _context.SaveChangesAsync();
             return new CallbackDecision(CallbackResult(PaymentCallbackOutcome.Processed, payment.Id, PaymentStatus.Failed, callback.ResponseCode, "Payment failed"), false, true, false);
         });
-
+        if (decision.RefundDuplicate)
+            await RefundDuplicateSafelyAsync(decision.Result.PaymentId!.Value);
         if (decision.RetryConfirmation || decision.ApplySuccess)
         {
             if (!await RunSuccessSideEffectsAsync(decision.Result.PaymentId!.Value, decision.ApplySuccess))
@@ -540,31 +543,46 @@ public sealed class PaymentService : IPaymentService
 
     private async Task<bool> ApplySuccessfulPaymentAsync(Guid paymentId, DateTime? paidAtUtc, string? gatewayTransactionNo, string? responseCode, bool allowExpired)
     {
+        var duplicate = false;
         var applied = await ExecuteSerializableTransactionAsync(async () =>
         {
+            duplicate = false;
             var payment = await _context.Payments.FirstOrDefaultAsync(item => item.Id == paymentId);
             if (payment == null)
                 return false;
             var eligible = payment.Status == PaymentStatus.Pending || (allowExpired && payment.Status == PaymentStatus.Expired);
             if (!eligible)
                 return false;
-
             var hasOtherSucceededPayment = payment.RecoveryOptionId == null && await _context.Payments.AnyAsync(item => item.BookingId == payment.BookingId && item.Id != payment.Id && item.RecoveryOptionId == null && item.Status == PaymentStatus.Succeeded);
-            if (hasOtherSucceededPayment)
-            {
-                payment.GatewayTransactionNo = gatewayTransactionNo;
-                payment.GatewayResponseCode = responseCode;
-                await _context.SaveChangesAsync();
-                _logger.LogError("Customer was charged for payment {PaymentId} on booking {BookingId} for amount {Amount}; gateway transaction {GatewayTransactionNo}, response code {ResponseCode}. Manual refund at the gateway is needed", payment.Id, payment.BookingId, payment.Amount, gatewayTransactionNo, responseCode); return false;
-            }
             payment.Status = PaymentStatus.Succeeded;
             payment.PaidAt = paidAtUtc.HasValue ? AsUtc(paidAtUtc.Value) : DateTime.UtcNow;
             payment.GatewayTransactionNo = gatewayTransactionNo;
             payment.GatewayResponseCode = responseCode;
             await _context.SaveChangesAsync();
+            if (hasOtherSucceededPayment)
+            {
+                duplicate = true;
+                _logger.LogWarning("Duplicate payment {PaymentId} on booking {BookingId}; it will be refunded automatically", payment.Id, payment.BookingId);
+                return false;
+            }
             return true;
         });
+        if (duplicate)
+            await RefundDuplicateSafelyAsync(paymentId);
         return applied;
+    }
+
+    private async Task RefundDuplicateSafelyAsync(Guid paymentId)
+    {
+        try
+        {
+            if (!await _refundService.CreateDuplicatePaymentRefundAsync(paymentId))
+                _logger.LogError("Refund of duplicate payment {PaymentId} is not completed yet; the refund retry job will retry it", paymentId);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogCritical(exception, "Duplicate payment {PaymentId} could not be refunded automatically. Manual refund is needed", paymentId);
+        }
     }
 
     private async Task<bool> ApplyFailedPaymentAsync(Guid paymentId, string? responseCode)
@@ -753,5 +771,5 @@ public sealed class PaymentService : IPaymentService
         ServiceExecutionHelpers.ValidateId(id, parameterName);
     }
 
-    private sealed record CallbackDecision(PaymentCallbackResultDto Result, bool ApplySuccess, bool NotifyFailure, bool RetryConfirmation = false);
+    private sealed record CallbackDecision(PaymentCallbackResultDto Result, bool ApplySuccess, bool NotifyFailure, bool RetryConfirmation = false, bool RefundDuplicate = false);
 }

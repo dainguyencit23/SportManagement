@@ -24,8 +24,6 @@ public sealed class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<ActionResult<LoginResponseDto>> Login([FromBody] LoginRequestDto request) => Ok(await _authService.LoginAsync(request));
 
-    [HttpPost("google")]
-    public async Task<ActionResult<LoginResponseDto>> LoginWithGoogle([FromBody] GoogleLoginRequestDto request) => Ok(await _authService.LoginWithGoogleAsync(request.IdToken));
     [HttpPost("refresh")]
     public async Task<ActionResult<LoginResponseDto>> Refresh([FromBody] RefreshTokenRequestDto request) => Ok(await _authService.RefreshTokenAsync(request.RefreshToken));
 
